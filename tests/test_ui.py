@@ -490,7 +490,9 @@ vm["ui_focus"] = -1
 g.key(9)
 C.eq(vm["ui_focus"], controls(vm)[0]["id"], "Tab gives the first control the focus")
 g.frame()
-C.ok(any(op[0] == "rect" and op[-1][:3] == (0xF2, 0xF4, 0xF7) for op in g.ops), "...shown by a near-white ring, not the yellow")
+fc = ctl(vm, vm["ui_focus"])
+ring = [op for op in g.ops if op[0] == "rect" and not op[5] and abs(op[1] - (fc["x"] - 3)) < 1 and abs(op[2] - (fc["y"] - 3)) < 1]
+C.ok(ring and all(op[-1][:3] == (0xF2, 0xF4, 0xF7) for op in ring), "...shown by a near-white ring round it, not the yellow")
 ids = [c["id"] for c in controls(vm)]
 for i in range(5):
     g.key(9)

@@ -97,6 +97,16 @@ for (r, a, att, d), (gr, ga, gatt, gd) in zip(want["terms"], got["terms"]):
     rel(ga, a, 0.1, f"Pad: harmonic {r:g}'s height")
 C.eq(int(got["kind"]), K["PAD"], "Pad: named a pad")
 
+# a sound gated while it still rings (cut, then silence): where it was cut
+# is not where it fades
+clear_all()
+set_snd(fx, 0, f0=220, terms=[(1, 0.8, 0.002, 2.0), (2, 0.4, 0.002, 1.0)])
+put_orig(fx, C.render(fx, 0, 0.6) + [0.0] * int(0.3 * SR))
+call(fx, "listen", SR, 120)
+got = snd(fx, 0)
+rel(got["terms"][0][3], 2.0, 0.05, "Gated at 0.6 s: a fade of 2 s is still heard as 2 s")
+rel(got["terms"][1][3], 1.0, 0.05, "...and 1 s as 1 s")
+
 # nothing to hear
 clear_all()
 put_orig(fx, [0.0] * 16000)
@@ -153,6 +163,61 @@ for bpm in (120, 97, 140):
     C.ok(len(set(range(0, 16, 2)) - got) <= 1, f"{bpm} BPM: the hats on (nearly) every eighth, even under the kick and snare {sorted(got)}")
     score = call(fx, "match_score", SR)
     C.ok(score >= 0.85, f"{bpm} BPM: the equations match the loop {score:.2f} (at least 0.85)")
+
+# played by hand: each hit up to 8 ms early or late
+import random
+random.seed(3)
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **SNARE)
+bpm = 120
+sd = 15 / bpm * SR
+n = int(240 / bpm * SR)
+buf = int(vm["REN"])
+for i in range(n):
+    vm.mem[buf + i] = 0.0
+for s, sts in ((0, [0, 6, 8, 10]), (1, [4, 12])):
+    for st in sts:
+        at = int(st * sd + random.uniform(-0.008, 0.008) * SR) if st else 0
+        call(fx, "snd_render_add", s, buf + at, min(n - at, int(0.5 * SR)), 1, 1, 7, SR, n)
+put_orig(fx, list(vm.mem[buf:buf + n]))
+vm["steps"] = 16
+call(fx, "listen", SR, 100)
+C.near(vm["heard_bpm"], 120, 0.1, "Played by hand (up to 8 ms out): the tempo is still 120, from the loop's whole bar")
+C.eq(steps_of(0), {0, 6, 8, 10}, "...and every hit on its step")
+
+# a loop of one sound keeps its steps
+clear_all()
+set_snd(fx, 0, f0=45, glide=6, gtime=0.08, terms=[(1, 1, 0.0015, 0.4)])
+set_pattern(fx, 0, {0: 1, 8: 1, 11: 0.7})
+vm["steps"] = 16
+n = int(240 / 140 * SR)
+call(fx, "render_loop", int(vm["REN"]), n, SR, 0, 140, 2, -1)
+put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+C.eq(call(fx, "listen", SR, 100), 1, "A kick alone: one sound")
+C.eq(steps_of(0), {0, 8, 11}, "...on all its steps, not just the first")
+rel(snd(fx, 0)["glide"], 6, 0.1, "...a deep fall (g = 6 over 80 ms) heard as it is")
+rel(snd(fx, 0)["gtime"], 0.08, 0.1, "...and its time")
+
+# a deep kick and a snare: its long fall moves its sound down a band
+# from one step to the next, which isn't a new hit
+for bpm in (140, 120):
+    clear_all()
+    set_snd(fx, 0, f0=45, glide=6, gtime=0.08 if bpm == 140 else 0.12, terms=[(1, 1, 0.0015, 0.4)])
+    set_snd(fx, 1, f0=200, terms=[(1, 0.6, 0.001, 0.1)], noise=0.7, nctr=4000, nwid=2.5, natt=0.0005, ndec=0.12)
+    set_pattern(fx, 0, {0: 1, 8: 1})
+    set_pattern(fx, 1, {4: 1, 12: 1})
+    vm["steps"] = 16
+    n = int(240 / bpm * SR)
+    call(fx, "render_loop", int(vm["REN"]), n, SR, 0, bpm, 2, -1)
+    put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+    call(fx, "listen", SR, 100)
+    k = [s for s in range(16) if snd(fx, s)["used"] and snd(fx, s)["glide"] > 3]
+    C.eq(len(k), 1, f"A deep kick with a snare, {bpm} BPM: the kick heard falling")
+    if k:
+        # (at 140 BPM only 0.43 s is clear before the snare, for a fall of 80 ms)
+        rel(snd(fx, k[0])["f0"], 45, 0.15, f"...settling at 45 Hz, within 15%, {bpm} BPM")
+        C.eq(steps_of(k[0]), {0, 8}, f"...on its two steps only, {bpm} BPM")
 
 # two bars
 heard = hear_loop(110, bars=2, pats=[{0: 1, 10: 1, 16: 1, 26: 1, 30: 1}, {8: 1, 24: 1}, {i: 0.7 for i in range(0, 32, 4)}])
