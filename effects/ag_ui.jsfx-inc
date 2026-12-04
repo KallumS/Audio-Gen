@@ -1,0 +1,5 @@
+@init
+function ui_setup() ( ui_text = 1; cur = 0; );
+function ui_welcome() ( 0; );
+function ui_loaded() ( 0; );
+function ui_frame() ( 0; );

@@ -1,0 +1,79 @@
+desc:Audio Gen
+//author: kallums
+//version: 1.0
+//tags: instrument synthesizer generator drum machine analysis resynthesis
+//about:
+//  # Audio Gen
+//  Sound from maths. Every sound is an equation - sines that rise, fade
+//  and fall in pitch, and a band of noise - and a loop is four of them on
+//  a pattern of steps. Generate new ones from a number, vary them, edit
+//  the equation by hand, or drop audio on the window and Audio Gen finds
+//  the equation that comes closest. No audio files are kept: only the
+//  numbers. Needs REAPER 7.
+
+slider1:-10<-60,12,0.1>Volume (dB)
+slider2:150<0,5000,1>Release (ms)
+slider3:0<0,1,1{Off,On}>Loop with Project
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+options:maxmem=8388608
+
+import ag_eq.jsfx-inc
+import ag_voice.jsfx-inc
+import ag_listen.jsfx-inc
+import ag_ui.jsfx-inc
+
+@init
+// @init runs again when the sample rate changes; the sounds, the history
+// and the window's state are kept. ext_noinit stops it running again at
+// every play.
+ext_noinit = 1;
+!gfx_ext_retina ? gfx_ext_retina = 1;
+gfx_clear = 3024675;   // the ground, #23272E, so the first frame isn't black
+eq_setup();
+voice_setup();
+!inited ? (
+  inited = 1;
+  kind_names();
+  ui_setup();
+  steps = 16;
+  gen_loop(1);
+  hist_reset("New");
+  ui_welcome();
+);
+
+@slider
+
+@block
+voice_block();
+
+@sample
+capture_tick();
+voice_out = voice_tick();
+spl0 += voice_out;
+spl1 += voice_out;
+
+@gfx 1100 720
+ui_frame();
+
+@serialize
+// The four equations, the pattern, the loop's settings and the window's
+// choices: only numbers. The audio listened to is not kept.
+ser_version = 1;
+ser_reading = file_avail(0) >= 0;
+file_var(0, ser_version);
+file_var(0, steps);
+file_var(0, loop_key);
+file_var(0, loop_seed);
+file_var(0, heard_bpm);
+file_var(0, cur);
+file_var(0, ui_text);
+file_mem(0, WANT, 4);
+file_mem(0, KEEP, 4);
+file_mem(0, SND, SNDN * SNDW);
+file_mem(0, PAT, SNDN * STEPMAX);
+ser_reading ? ui_loaded();
