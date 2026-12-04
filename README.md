@@ -210,8 +210,9 @@ written for Audio Drawer: `tools/test.sh` (Python 3 with numpy and Pillow),
 
 ## Status
 
-Version 1.1. It has passed every test outside REAPER, but has not yet been
-run inside REAPER: if anything doesn't load or behave as described here,
+Version 1.1.1. It has passed every test outside REAPER, and loads and plays
+in REAPER's own EEL2 as Kalibre runs it, but has not yet been run inside
+REAPER: if anything doesn't load or behave as described here,
 that is the first thing to fix. Projects saved with 1.0 open in 1.1.
 
 ## Licence

@@ -46,7 +46,11 @@ The ones that bit here:
   x += 1;` is a do-while of `c` (an endless loop).
 - **A function must be defined before it is called**: `mat_dec` before the
   generators that use it, `render_loop` before `listen`, the menus before
-  `do_action`.
+  `do_action`. **Nor can it call itself**: WDL adds a function once it is
+  compiled, so a call from its own body is "'name' undefined". 1.1's
+  `do_action` did, for `[`, `]` and Makes, and 1.1 didn't load in REAPER
+  (Kalibre found it with REAPER's own EEL2); 1.1.1 works out the action
+  those choose first, then does it. The interpreter refuses it now.
 - **`@gfx` and `@sample` run on different threads**, and a function's
   parameters and locals are shared storage. The voices have their own copy
   of the noise filter's design and of a sound's length (`vx_len`) rather
@@ -251,12 +255,18 @@ push. Never edit a published `<version>`. Don't rename `Audio Gen.jsfx`.
   template. Clear what you read.
 - **A low note's cycle is longer than 5 ms** (Kalibre knew): hits from
   20 ms.
+- **The interpreter must be as strict as REAPER** (Audio Drawer's lesson,
+  again): it let a function call itself, and 1.1 passed 667 checks here and
+  didn't load anywhere else. Kalibre, which runs REAPER's own EEL2, caught
+  it the first time it opened Audio Gen.
 - **A filter's delay bends a fall**: a four-pole high-pass so close under
   a deep kick distorted its cycle lengths; it is used only when a lower
   sound rings.
 
 **Not yet run in REAPER.** When the user does, what they report comes
-first.
+first. 1.1.1 loads in REAPER's own EEL2 (ysfx, in Kalibre), plays its
+pads, follows the project's tempo, keeps a project and listens to a
+dropped loop there (Kalibre's tests); maxmem of 16 million is fine there.
 
 **Left open**: a kick and a bass struck together on the same steps are
 heard as one sound (brightness and noisiness don't tell them apart; their

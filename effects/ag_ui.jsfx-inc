@@ -508,6 +508,12 @@ function do_listen(name) local(n, sc)
 
 function do_action(a) local(k, sd)
 (
+  // These choose another action. EEL2 can't call a function from inside
+  // itself (REAPER's compiler: "'do_action' undefined"), so the action
+  // they choose is worked out here, then done below like any other.
+  a == A_PREV ? a = A_SOUND1 + (cur + SNDN - 1) % SNDN :
+  a == A_NEXT ? a = A_SOUND1 + (cur + 1) % SNDN :
+  a == A_MAKES ? ( menu_makes(); a = m_show(makes_x, makes_y); );   // a kind, or 0: nothing
   a == A_GENERATE ? (
     gen_loop(pick_seed());
     heard_score = 0;
@@ -575,9 +581,6 @@ function do_action(a) local(k, sd)
     edited(cur); changed("Add Filter");
   ) :
   a >= A_MUTE && a < A_MUTE + SNDN ? ( MUTE[a - A_MUTE] = !MUTE[a - A_MUTE]; changed(MUTE[a - A_MUTE] ? "Mute" : "Unmute"); ) :
-  a == A_PREV ? do_action(A_SOUND1 + (cur + SNDN - 1) % SNDN) :
-  a == A_NEXT ? do_action(A_SOUND1 + (cur + 1) % SNDN) :
-  a == A_MAKES ? ( menu_makes(); a = m_show(makes_x, makes_y); a > 0 ? do_action(a); ) :
   a == A_LINE_UP ? ( sel_line = max(0, sel_line - 1); ) :
   a == A_LINE_DOWN ? ( sel_line = min(eq_lines - 1, sel_line + 1); );
 );

@@ -832,9 +832,10 @@ class VM:
             scope[p.lower()] = self.slot(f"{name}::{p.lower()}")
         slots = [scope[p.lower()] for p in params]
         entry = [params, slots, None]
-        self.defining = {name}
+        # Not callable from its own body: WDL's compiler adds a function once
+        # it is compiled, so REAPER says "'name' undefined" (Kalibre found
+        # do_action calling itself in 1.1, with REAPER's own EEL2).
         entry[2] = self.compile(body, name, scope)
-        self.defining = set()
         self.funcs[name] = entry
 
     def call(self, node, c, scope):
@@ -844,8 +845,8 @@ class VM:
         calls = self.calls
         if lname in self.funcs or lname not in self.builtins:
             # a user function: EEL2 needs it defined before this call
-            if lname not in self.funcs and lname not in getattr(self, "defining", ()):
-                raise EelError(f"line {line}: {name} is called before it is defined")
+            if lname not in self.funcs:
+                raise EelError(f"line {line}: {name} is called before it is defined (or from inside itself)")
             if lname in self.funcs and len(args) != len(self.funcs[lname][0]):
                 raise EelError(f"line {line}: '{name}' needs {len(self.funcs[lname][0])} parms, given {len(args)}")
             V = self.V
