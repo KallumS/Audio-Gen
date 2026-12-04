@@ -295,4 +295,144 @@ fx.vm["srate"] = 44100
 fx.run("init")
 C.eq(snd(fx, 0), keep, "A new sample rate keeps the sounds")
 
+# --------------------------------------------------------------------------
+# 1.1: FM and the filter live; the mixer; stereo; notes; swing
+
+
+def run2(seconds, midi=()):
+    L, R = [], []
+    first = True
+    for i in range(0, int(seconds * SR), B):
+        l, r = fx.block(B, midi=midi if first else ())
+        first = False
+        L += l
+        R += r
+    return np.array(L), np.array(R)
+
+
+fx.vm["srate"] = SR
+fx.run("init")
+silence_all()
+for k in range(16):
+    vm.mem[int(vm["LVOL"]) + k] = 0
+    vm.mem[int(vm["LPAN"]) + k] = 0
+    vm.mem[int(vm["LWID"]) + k] = 0
+vm["swing"] = 0
+set_snd(fx, 0, f0=150, glide=1, gtime=0.03, terms=[(1, 0.6, 0.002, 0.3), (2, 0.3, 0.001, 0.2), (3.5, 0.2, 0, 0.5)])
+b0 = int(vm["SND"])
+for f, v in (("F_FMI", 2.5), ("F_FMR", 1.5), ("F_FMD", 0.1), ("F_LPF", 600), ("F_LPQ", 3), ("F_LPE", 2), ("F_LPD", 0.08)):
+    vm.mem[b0 + int(vm[f])] = v
+vm["cur"] = 0
+want = np.array(C.render(fx, 0, 0.3))
+vm["aud_sound"] = 1
+L, R = run2(0.3)
+C.near(float(np.max(np.abs(L - want))), 0, 1e-9, "With FM and a sweeping filter, the voice is still the equation exactly")
+C.near(float(np.max(np.abs(R - want))), 0, 1e-9, "...in both speakers, in the middle")
+silence_all()
+set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.5)])
+vm.mem[int(vm["LPAN"])] = -0.5
+vm.mem[int(vm["LVOL"])] = -6
+vm["aud_sound"] = 1
+fx.block(B)        # the block works the lane's gains out
+silence_all()
+set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.5)])
+vm.mem[int(vm["LPAN"])] = -0.5
+vm.mem[int(vm["LVOL"])] = -6
+set_pattern(fx, 0, {0: 1})
+vm["aud_loop"] = 1
+L, R = run2(0.05)
+vm["aud_stop"] = 1
+run2(0.3)
+C.near(np.max(np.abs(L)), 0.8 * 10 ** (-6 / 20), 0.01, "Lane volume -6 dB: the near side at half height")
+C.near(np.max(np.abs(R)) / np.max(np.abs(L)), 0.5, 0.01, "Pan half left: the right at half the left")
+vm.mem[int(vm["LPAN"])] = 0
+vm.mem[int(vm["LVOL"])] = 0
+silence_all()
+set_snd(fx, 0, f0=200, terms=[], noise=0.6, nctr=3000, nwid=2, natt=0, ndec=30)
+vm.mem[int(vm["LWID"])] = 1
+set_pattern(fx, 0, {0: 1})
+vm["aud_loop"] = 1
+L, R = run2(0.5)
+vm["aud_stop"] = 1
+run2(0.3)
+C.near(float(np.corrcoef(L[800:], R[800:])[0, 1]), 0, 0.1, "Width 100%: each speaker's noise its own")
+vm.mem[int(vm["LWID"])] = 0
+want = np.array(C.render(fx, 0, 0.5, nseed=1))
+C.near(float(np.max(np.abs(L - want[:len(L)]))), 0, 1e-9, "...and the left is the equation's noise exactly (the loop's step 1 seed)")
+
+# each step's note
+silence_all()
+set_snd(fx, 0, f0=220, terms=[(1, 0.5, 0, 0.08)])
+set_pattern(fx, 0, {0: 1, 4: 1}, notes={4: 12})
+vm["aud_loop"] = 1
+L, R = run2(0.6)
+vm["aud_stop"] = 1
+run2(0.3)
+sd = int(SR * 15 / 120)
+f1 = np.argmax(np.abs(np.fft.rfft(L[:1024] * np.hanning(1024)))) * SR / 1024
+f2 = np.argmax(np.abs(np.fft.rfft(L[4 * sd:4 * sd + 1024] * np.hanning(1024)))) * SR / 1024
+C.near(f1, 220, 16, "Step 1 plays the sound on its own note")
+C.near(f2, 440, 16, "Step 5, a note an octave up (+12), plays an octave up")
+
+# swing
+silence_all()
+set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.01)])
+set_pattern(fx, 0, {0: 1, 1: 1, 2: 1, 3: 1})
+vm["swing"] = 0.5
+vm["aud_loop"] = 1
+L, R = run2(0.6)
+vm["aud_stop"] = 1
+run2(0.3)
+on = onsets(L, 0.03)
+C.eq([round(o / sd, 2) for o in on[:4]], [0.0, 1.5, 2.0, 3.5], "Swing 50%: the second sixteenth of each eighth half a step late, the first on time")
+vm["swing"] = 0
+
+# the original, as it was: left and right from its middle and side
+silence_all()
+vm["olen"] = 200
+vm["orate"] = SR
+for i in range(200):
+    vm.mem[int(vm["ORIG"]) + i] = 0.3
+    vm.mem[int(vm["SIDE"]) + i] = 0.1
+vm["aud_orig"] = 1
+L, R = run2(0.004)
+C.near(L[10], 0.4, 1e-9, "Play Original: the left is its middle plus its side")
+C.near(R[10], 0.2, 1e-9, "...the right its middle less its side")
+vm["aud_stop"] = 1
+run2(0.01)
+
+# capture keeps the side
+vm["cap_state"] = 1
+vm["play_state"] = 1
+fx.block(64, inputs=[[0.5] * 64, [0.1] * 64])
+vm["play_state"] = 0
+fx.block(64)
+C.near(vm.mem[int(vm["SIDE"]) + 10], 0.2, 1e-12, "Capture keeps the side, (L - R) / 2, for where each sound sits")
+vm["cap_state"] = 0
+
+# what a project keeps, 1.1: notes, mixer, swing; a 1.0 project opens
+vm.mem[int(vm["PITCH"]) + 35] = 7
+vm.mem[int(vm["LVOL"]) + 4] = -3
+vm.mem[int(vm["LPAN"]) + 4] = 0.25
+vm.mem[int(vm["LWID"]) + 4] = 0.6
+vm["swing"] = 0.2
+data = fx.save()
+fx2 = C.load(srate=SR)
+fx2.load(data)
+v2 = fx2.vm
+C.near(v2.mem[int(v2["PITCH"]) + 35], 7, 1e-6, "A project keeps each step's note")
+C.ok(abs(v2.mem[int(v2["LVOL"]) + 4] + 3) < 1e-6 and abs(v2.mem[int(v2["LPAN"]) + 4] - 0.25) < 1e-6 and abs(v2.mem[int(v2["LWID"]) + 4] - 0.6) < 1e-6,
+     "...each lane's volume, pan and width")
+C.near(v2["swing"], 0.2, 1e-6, "...and swing")
+old = list(data)
+old[0] = 1                                  # what 1.0 wrote: version 1, nothing after the pattern
+n10 = 7 + 3 * 16 + 16 * 64 + 16 * 32
+old = old[:n10]
+fx3 = C.load(srate=SR)
+fx3.load(old)
+v3 = fx3.vm
+C.ok(all(v3.mem[int(v3["PITCH"]) + i] == 0 for i in range(512)) and v3["swing"] == 0, "A 1.0 project opens: every step on its sound's note, straight")
+C.eq(snd(fx3, 0)["f0"], snd(fx, 0)["f0"], "...its sounds as they were")
+C.eq(v3.mem[int(v3["SND"]) + int(v3["F_FMR"])], 1, "...with FM and the filter off, ready (ratio 1)")
+
 C.done()

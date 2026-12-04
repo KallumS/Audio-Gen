@@ -56,7 +56,7 @@ function pw(buf, b) ( sqr(buf[2 * b]) + sqr(buf[2 * b + 1]); );
 // --------------------------------------------------------------------------
 // 1. Hits
 
-function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, before, before2, k, last, gap, peak, at, x, nh, g, kk, ic1, ic2, v1, v2, v3, hp, ENVH, hf, prev_)
+function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, k, last, gap, peak, at, x, nh, g, kk, ic1, ic2, v1, v2, v3, hp, ENVH, hf, prev_, LV, LVH, full, a0)
 (
   H = max(16, floor(0.005 * sr));
   nfr = min(32768, floor(olen / H));
@@ -86,24 +86,39 @@ function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, before, before2, k,
     top2 = max(top2, ENVH[f]);
     f += 1;
   );
+  // the level of every 20 ms (four steps of 5 ms) from each step on: a low
+  // note's own waves, a cycle longer than 5 ms, mustn't look like hits
+  // (Kalibre's tempoOf measures the same way)
+  LV = REN; LVH = REN + 32768;
+  f = 0;
+  while (f < nfr) (
+    e = 0; e2 = 0; k = f;
+    while (k < min(nfr, f + 4)) ( e += 10 ^ (ENV[k] / 10); e2 += 10 ^ (ENVH[k] / 10); k += 1; );
+    LV[f] = 10 * log10(e / max(1, k - f) + 10^-12);
+    LVH[f] = 10 * log10(e2 / max(1, k - f) + 10^-12);
+    f += 1;
+  );
   nh = 0;
   last = -1000;
   gap = max(1, floor(0.05 * sr / H));
   f = 0;
   while (f < nfr && nh < HITMAX) (
-    e = ENV[f]; e2 = ENVH[f];
-    before = before2 = -200;
-    k = max(0, f - 4);
-    while (k < f) ( before = max(before, ENV[k]); before2 = max(before2, ENVH[k]); k += 1; );
-    ((e >= max(-70, top - 45) && (f == 0 || e - before >= 4)) || (e2 >= max(-70, top - 30) && f > 0 && e2 - before2 >= 9))
-    && f - last >= gap && (nfr - f) * H > 0.02 * sr ? (
-      // where it starts: the first sample a quarter of the way from what
-      // was sounding before (another sound's tail) to the frame's loudest -
-      // above 2 kHz if that is where it was heard
-      hf = !((e >= max(-70, top - 45) && (f == 0 || e - before >= 4)));
+    // a rise: the 20 ms from here against the 20 ms before, the most of
+    // the frames around (full band 4 dB; above 2 kHz 9 dB)
+    full = LV[f] >= max(-70, top - 45) && (f == 0 ? 1 : f >= 4 && LV[f] - LV[f - 4] >= 4
+           && LV[f] - LV[f - 4] >= max(f >= 5 ? LV[f - 1] - LV[f - 5] : 0, f + 1 < nfr ? LV[f + 1] - LV[max(0, f - 3)] : 0)
+           && LV[f] - LV[f - 4] >= max(f >= 6 ? LV[f - 2] - LV[f - 6] : 0, f + 2 < nfr ? LV[f + 2] - LV[max(0, f - 2)] : 0));
+    hf = !full && f >= 4 && LVH[f] >= max(-70, top - 30) && LVH[f] - LVH[f - 4] >= 9
+           && LVH[f] - LVH[f - 4] >= max(f >= 5 ? LVH[f - 1] - LVH[f - 5] : 0, f + 1 < nfr ? LVH[f + 1] - LVH[max(0, f - 3)] : 0)
+           && LVH[f] - LVH[f - 4] >= max(f >= 6 ? LVH[f - 2] - LVH[f - 6] : 0, f + 2 < nfr ? LVH[f + 2] - LVH[max(0, f - 2)] : 0);
+    (full || hf) && f - last >= gap && (nfr - f) * H > 0.02 * sr ? (
+      // where it starts: the first sample a quarter of the way from the
+      // loudest of the 20 ms before (another sound's tail) to the loudest
+      // of the 20 ms after - above 2 kHz if that is where it was heard
       ic1 = ic2 = 0;
-      i = max(0, (f - 4) * H);
-      while (i < min(olen, (f + 1) * H)) (
+      a0 = max(0, (f - 6) * H);
+      i = a0;
+      while (i < min(olen, (f + 4) * H)) (
         x = ORIG[i];
         hf ? (
           v3 = x - ic2;
@@ -112,15 +127,15 @@ function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, before, before2, k,
           ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
           x = x - kk * v1 - v2;
         );
-        TRACK[i - max(0, (f - 4) * H)] = abs(x);
+        TRACK[i - a0] = abs(x);
         i += 1;
       );
       peak = 0; prev_ = 0;
-      i = f * H; while (i < (f + 1) * H) ( peak = max(peak, TRACK[i - max(0, (f - 4) * H)]); i += 1; );
-      i = max(0, (f - 2) * H); while (i < (f - 1) * H) ( prev_ = max(prev_, TRACK[i - max(0, (f - 4) * H)]); i += 1; );
+      i = f * H; while (i < min(olen, (f + 4) * H)) ( peak = max(peak, TRACK[i - a0]); i += 1; );
+      i = max(a0, (f - 4) * H); while (i < (f - 1) * H) ( prev_ = max(prev_, TRACK[i - a0]); i += 1; );
       at = f * H;
-      i = max(0, (f - 1) * H);
-      while (i < (f + 1) * H) ( TRACK[i - max(0, (f - 4) * H)] >= prev_ + 0.25 * (peak - prev_) ? ( at = i; i = (f + 1) * H; ) : i += 1; );
+      i = max(a0, (f - 1) * H);
+      while (i < min(olen, (f + 4) * H)) ( TRACK[i - a0] >= prev_ + 0.25 * (peak - prev_) ? ( at = i; i = olen; ) : i += 1; );
       HITS[nh * 8] = at;
       nh += 1;
       last = f;
@@ -148,14 +163,19 @@ function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, before, before2, k,
 // --------------------------------------------------------------------------
 // 2. The grid
 
-function grid_score(bpm, sr) local(sd, k, d, e, sc, wsum, w, L, bars, rb)
+// How well the hits fall on sixteenths at bpm, the odd ones sw of a step
+// late (1.1: swing; a third of a step is a triplet feel, which would
+// otherwise read as straight sixteenths half as fast again).
+function grid_score(bpm, sr, sw) local(sd, k, d, e, od, sc, wsum, w, L, bars, rb)
 (
   sd = 15 / bpm * sr;
   sc = 0; wsum = 0;
   k = 0;
   while (k < hits_n) (
     d = (HITS[k * 8] - HITS[0]) / sd;
-    e = abs(d - floor(d + 0.5));
+    e = abs(d - 2 * floor(d / 2 + 0.5));
+    od = d - sw;
+    e = min(e, abs(od - (2 * floor((od - 1) / 2 + 0.5) + 1)));
     w = HITS[k * 8 + 2];
     sc += w * (1 - min(1, e / 0.2));
     wsum += w;
@@ -163,6 +183,7 @@ function grid_score(bpm, sr) local(sd, k, d, e, sc, wsum, w, L, bars, rb)
   );
   sc = wsum > 0 ? sc / wsum : 0;
   sc -= 0.1 * abs(log(bpm / 120) / log(2));
+  sw > 0 ? sc -= 0.02;
   L = (olen - HITS[0]) / sr;
   bars = L * bpm / 240;
   rb = floor(bars + 0.5);
@@ -170,26 +191,39 @@ function grid_score(bpm, sr) local(sd, k, d, e, sc, wsum, w, L, bars, rb)
   sc;
 );
 
-function find_grid(sr, fallback_bpm) local(bpm, best, bs, sc, L, bars)
+// The swings tried: straight, then from a sixth of a step to two thirds.
+function swing_try(i) ( i == 0 ? 0 : 0.1 + (i - 1) * 0.0833; );
+
+function find_grid(sr, fallback_bpm) local(bpm, best, bs, sc, L, bars, i, bsw, lo, hi)
 (
+  grid_swing = 0;
   hits_n < 2 ? (
     heard_bpm = fallback_bpm;
   ) : (
-    best = 120; bs = -1000;
+    best = 120; bs = -1000; bsw = 0;
+    // every whole BPM with every swing, then a quarter of a BPM around the best
     bpm = 60;
     while (bpm <= 200) (
-      sc = grid_score(bpm, sr);
+      i = 0;
+      while (i < 8) ( sc = grid_score(bpm, sr, swing_try(i)); sc > bs + 0.000001 ? ( bs = sc; best = bpm; bsw = swing_try(i); ); i += 1; );
+      bpm += 1;
+    );
+    lo = max(60, best - 1); hi = min(200, best + 1);
+    bpm = lo;
+    while (bpm <= hi) (
+      sc = grid_score(bpm, sr, bsw);
       sc > bs + 0.000001 ? ( bs = sc; best = bpm; );
       bpm += 0.25;
     );
     heard_bpm = best;
+    grid_swing = bsw;
     // a loop cut to whole bars: the tempo that makes them exactly whole,
     // if it fits about as well
     L = (olen - HITS[0]) / sr;
     bars = floor(L * best / 240 + 0.5);
     bars >= 1 && abs(L * best / 240 - bars) < 0.04 * bars ? (
       bpm = 240 * bars / L;
-      bpm >= 60 && bpm <= 200 && grid_score(bpm, sr) >= bs - 0.06 ? heard_bpm = bpm;
+      bpm >= 60 && bpm <= 200 && grid_score(bpm, sr, bsw) >= bs - 0.06 ? heard_bpm = bpm;
     );
   );
   L = (olen - HITS[0]) / sr;
@@ -299,22 +333,31 @@ function rep_hit(c, sr) local(k, top, best, room, br, nxt, i, pre, n, sc)
 // next is one cycle: its frequency at its middle. Then the curve through
 // them (below). Sets fit_gd (g),
 // fit_gdt (G) and fit_fend (where it settles); fit_gd is 0 with no fall.
-function fit_glide(a, len, fref, sr) local(g, gh, k, ic1, ic2, jc1, jc2, hc1, hc2, v1, v2, v3, i, x, prev, lastz, n, tz, top, m, best, kg, gt, s0, s1, s2, sf, sfe, e, det, A_, B_, res, fend, cnt)
+function fit_glide(a, len, fref, sr) local(g, gh, k, ic1, ic2, jc1, jc2, hc1, hc2, hd1, hd2, v1, v2, v3, i, x, prev, lastz, n, tz, top, m, best, kg, gt, s0, s1, s2, sf, sfe, e, det, A_, B_, res, fend, cnt)
 (
   fit_gd = 0; fit_gdt = 0.05; fit_fend = 0;
   fref > 0 ? (
     g = tan($pi * min(1.5 * fref, 0.45 * sr) / sr); k = 1.4142;
     gh = tan($pi * min(0.5 * fref, 0.45 * sr) / sr);
-    ic1 = ic2 = jc1 = jc2 = hc1 = hc2 = 0;
+    ic1 = ic2 = jc1 = jc2 = hc1 = hc2 = hd1 = hd2 = 0;
     top = 0;
     i = 0;
     while (i < len) (
-      // a high-pass at half fref first: a lower sound's tail goes
+      // a high-pass at half fref first - four poles if a lower sound was
+      // ringing just before the hit (fit_hp4), so its tail goes; else two,
+      // whose delay changes less across a long fall
       v3 = SRCB[a + i] - hc2;
       v1 = (hc1 + gh * v3) / (1 + gh * (gh + k));
       v2 = hc2 + gh * v1;
       hc1 = 2 * v1 - hc1; hc2 = 2 * v2 - hc2;
       x = SRCB[a + i] - k * v1 - v2;
+      fit_hp4 ? (
+        v3 = x - hd2;
+        v1 = (hd1 + gh * v3) / (1 + gh * (gh + k));
+        v2 = hd2 + gh * v1;
+        hd1 = 2 * v1 - hd1; hd2 = 2 * v2 - hd2;
+        x = x - k * v1 - v2;
+      );
       v3 = x - ic2;
       v1 = (ic1 + g * v3) / (1 + g * (g + k));
       v2 = ic2 + g * v1;
@@ -594,6 +637,11 @@ function fit_sound(s, a, len, sr) local(N, hop, nf, j, b, k, top, fref, jstart, 
     b = max(2, ceil(25 * N / sr));
     while (b < min(N / 2 - 1, 2000 * N / sr)) ( MAGN[b] > pk && MAGN[b] >= 0.1 * w ? ( pk = MAGN[b]; fref = b * sr / N; ); b += 1; );
   );
+  // a lower sound's tail, ringing just before the hit, below a quarter of
+  // fref (its own last hit's tail, at fref, doesn't count)?
+  fit_hp4 = 0;
+  b = 1;
+  while (b < 0.25 * fref * N / sr) ( sqrt(PREP[b]) * 4 / N >= 0.05 * top ? fit_hp4 = 1; b += 1; );
   fit_glide(a, len, fref, sr);
   gl = fit_gd > 0;
   // the sines: from frames after the pitch has settled
@@ -705,15 +753,21 @@ function fit_sound(s, a, len, sr) local(N, hop, nf, j, b, k, top, fref, jstart, 
     );
     C = MAG2;    // running sums of the noise's power
     b = 1; while (b < N / 2) ( C[b] += C[b - 1]; b += 1; );
-    smax = 0; bmax = 1;
+    // (1.1) the hump that carries the most, a third of an octave at a time
+    // (another sound's or this one's leftover modes can be denser in a few
+    // bins but carry less); then up to the densest bin near it
+    smax = 0; bmax = 1; w = 0;
     b = max(2, floor(40 * N / sr));
     while (b < min(N / 2 - 1, 0.45 * N)) (
       lo = max(1, floor(b / 2 ^ (1 / 6))); hi = min(N / 2 - 1, ceil(b * 2 ^ (1 / 6)));
       sm = (C[hi] - C[lo - 1]) / (hi - lo + 1);
       MAG[b] = sm;
-      sm > smax ? ( smax = sm; bmax = b; );
+      C[hi] - C[lo - 1] > w ? ( w = C[hi] - C[lo - 1]; bmax = b; );
       b += 1;
     );
+    while (bmax > max(2, floor(40 * N / sr)) && MAG[bmax - 1] > MAG[bmax]) ( bmax -= 1; );
+    while (bmax < min(N / 2 - 2, 0.45 * N - 1) && MAG[bmax + 1] > MAG[bmax]) ( bmax += 1; );
+    smax = MAG[bmax];
     half = smax / 2;
     blo = bmax; while (blo > max(2, floor(40 * N / sr)) && MAG[blo - 1] >= half) ( blo -= 1; );
     bhi = bmax; while (bhi < min(N / 2 - 2, 0.45 * N - 1) && MAG[bhi + 1] >= half) ( bhi += 1; );
@@ -904,8 +958,8 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
     TONAL[s] = 0;
     sndb(s)[F_USED] && sndb(s)[F_GLIDE] < 0.1 ? (
       wmax = 0; b = 0;
-      while (b < TERMS) ( term(s, b)[T_AMP] > wmax ? ( wmax = term(s, b)[T_AMP]; TONAL[s] = term(s, b)[T_RATIO] * sndb(s)[F_F0]; ); b += 1; );
-      wmax < sndb(s)[F_NOISE] ? TONAL[s] = 0;
+      while (b < TERMS) ( wmax = max(wmax, term(s, b)[T_AMP]); b += 1; );
+      TONAL[s] = wmax >= sndb(s)[F_NOISE] && wmax > 0 ? sndb(s)[F_F0] : 0;
     );
     s += 1;
   );
@@ -924,13 +978,27 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
       while (s < SN) (
         NOFF[s] = 0;
         TONAL[s] > 0 ? (
-          b = max(2, floor(TONAL[s] * 2 ^ (-12.5 / 12) * NL / sr)); wt = 0; r = 0;
-          while (b <= min(NL / 2 - 2, ceil(TONAL[s] * 2 ^ (12.5 / 12) * NL / sr))) (
-            num = pw(FFTA, b) - pw(FFTB, b);
-            num > wt ? ( wt = num; r = b; );
-            b += 1;
+          // every note an octave either way, scored by how much new energy
+          // lies where its sines would be (each weighted by its height);
+          // the best is the note
+          wt = -1; r = 0;
+          s2 = -12;
+          while (s2 <= 12) (
+            num = 0; b = 0;
+            while (b < TERMS) (
+              term(s, b)[T_AMP] > 0 ? (
+                den = term(s, b)[T_RATIO] * TONAL[s] * 2 ^ (s2 / 12) * NL / sr;
+                den > 1 && den < NL / 2 - 2 ? (
+                  it = floor(den); den -= it;
+                  num += term(s, b)[T_AMP] * sqrt(max(0, (pw(FFTA, it) - pw(FFTB, it)) * (1 - den) + (pw(FFTA, it + 1) - pw(FFTB, it + 1)) * den));
+                );
+              );
+              b += 1;
+            );
+            num > wt ? ( wt = num; r = s2; );
+            s2 += 1;
           );
-          r > 0 ? NOFF[s] = clamp(floor(12 * log(r * sr / NL / TONAL[s]) / log(2) + 0.5), -12, 12);
+          NOFF[s] = r;
         );
         s += 1;
       );
@@ -992,18 +1060,30 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
   );
 );
 
-// Where sound c sits (1.1): its hits' first 30 ms in the left (middle
-// plus side) against the right (middle less side), as a pan whose near
+// Where sound c sits (1.1): what is new at its hits, left (middle plus
+// side) against right (middle less side), bin by bin - another sound's
+// tail, ringing in the middle, doesn't pull it there. As a pan whose near
 // side plays at 1. Its height was fitted from the middle, (L + R) / 2:
 // put back what the pan takes away.
-function hear_pan(c, sr) local(k, i, at, el, er, x, y, aL, aR, p)
+function hear_pan(c, sr) local(k, i, at, el, er, W, LB, RB, b, idx, aL, aR, p)
 (
+  W = clamp(pow2_near(0.03 * sr), 256, 4096);
+  LB = REN; RB = REN + 16384;
   el = er = 0;
   k = 0;
   while (k < hits_n) (
     HITS[k * 8 + 3] == c ? (
-      at = HITS[k * 8]; i = at;
-      while (i < min(olen, at + floor(0.03 * sr))) ( x = ORIG[i]; y = SIDE[i]; el += sqr(x + y); er += sqr(x - y); i += 1; );
+      at = HITS[k * 8];
+      i = 0;
+      while (i < 2 * W) (
+        idx = at - W + i;
+        idx >= 0 && idx < olen ? ( LB[i] = ORIG[idx] + SIDE[idx]; RB[i] = ORIG[idx] - SIDE[idx]; ) : ( LB[i] = RB[i] = 0; );
+        i += 1;
+      );
+      fft_frame(LB, 2 * W, W, W, FFTA); fft_frame(LB, 2 * W, 0, W, FFTB);
+      b = 1; while (b < W / 2) ( el += max(0, pw(FFTA, b) - pw(FFTB, b)); b += 1; );
+      fft_frame(RB, 2 * W, W, W, FFTA); fft_frame(RB, 2 * W, 0, W, FFTB);
+      b = 1; while (b < W / 2) ( er += max(0, pw(FFTA, b) - pw(FFTB, b)); b += 1; );
     );
     k += 1;
   );
@@ -1012,6 +1092,28 @@ function hear_pan(c, sr) local(k, i, at, el, er, x, y, aL, aR, p)
   p = abs(p) < 0.05 ? 0 : floor(p * 100 + 0.5) / 100;
   LPAN[c] = p;
   sndb(c)[F_GAIN] *= 2 / (pan_l(p) + pan_r(p));
+);
+
+// A second bar that is the first again (1.1): the loop is one bar. A long
+// recording of the same bar comes back as that bar.
+function fold_bars() local(s, i, same)
+(
+  steps == 32 ? (
+    same = 1; s = 0;
+    while (s < SNDN) (
+      sndb(s)[F_USED] ? (
+        i = 0;
+        while (i < 16) (
+          (PAT[s * STEPMAX + i] > 0) != (PAT[s * STEPMAX + i + 16] > 0) ||
+          abs(PAT[s * STEPMAX + i] - PAT[s * STEPMAX + i + 16]) > 0.25 ||
+          (PAT[s * STEPMAX + i] > 0 && PITCH[s * STEPMAX + i] != PITCH[s * STEPMAX + i + 16]) ? same = 0;
+          i += 1;
+        );
+      );
+      s += 1;
+    );
+    same ? steps = 16;
+  );
 );
 
 // --------------------------------------------------------------------------
@@ -1100,6 +1202,25 @@ function hit_step(k) local(d, e, o)
   abs(d - e) <= abs(d - o - swing) ? e : o;
 );
 
+// Only hits on the grid (1.1): a loop's hits sit on its steps (swung or
+// not, played by hand within a few milliseconds); a rise more than 30% of
+// a step away from any step is two low notes beating, not a hit.
+function on_grid() local(k, n, d, st, dd)
+(
+  n = 0; k = 0;
+  while (k < hits_n) (
+    st = hit_step(k);
+    d = (HITS[k * 8] - heard_offset) / step_len;
+    dd = abs(d - st - ((st % 2) == 1 ? swing : 0));
+    k == 0 || dd <= 0.3 ? (
+      n != k ? memcpy(HITS + n * 8, HITS + k * 8, 8);
+      n += 1;
+    );
+    k += 1;
+  );
+  hits_n = n;
+);
+
 function fit_cluster(c, sr) local(h, a, nxt, top, k)
 (
   h = rep_hit(c, sr);
@@ -1123,6 +1244,7 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
     find_grid(sr, fallback_bpm);
     heard_offset = HITS[0];
     find_swing(sr);
+    on_grid();
     group_hits(sr);
     // first: each sound from its clearest hit, as it is
     SRCB = ORIG;
@@ -1184,6 +1306,7 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
       c += 1;
     );
     SRCB = ORIG;
+    fold_bars();
     // one hit: a one-shot, on the first step (a loop of one sound keeps its steps)
     hits_n == 1 ? ( memset(PAT, 0, STEPMAX); pat_set(0, 0, 1); );
     k = 0; s = 0;

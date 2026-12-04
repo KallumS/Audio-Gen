@@ -238,7 +238,8 @@ C.eq(steps_of(0), {0, 7, 8, 10}, "...the kick on all four of its steps")
 rel(snd(fx, 0)["f0"], 52, 0.1, "...at its pitch")
 C.eq(steps_of(1), {4, 12, 15}, "...the snare and its ghost note")
 C.eq([snd(fx, s)["used"] for s in range(4)], [1, 1, 1, 0], "The sounds heard fill the first lanes, no gaps")
-C.ok(call(fx, "match_score", SR) >= 0.9, "...matching the loop 90% or more")
+ms = call(fx, "match_score", SR)
+C.ok(ms >= 0.9, f"...matching the loop 90% or more ({ms:.3f})")
 
 # two bars
 heard = hear_loop(110, bars=2, pats=[{0: 1, 10: 1, 16: 1, 26: 1, 30: 1}, {8: 1, 24: 1}, {i: 0.7 for i in range(0, 32, 4)}])
@@ -248,5 +249,138 @@ C.eq(vm["steps"], 32, "Two bars: 32 steps")
 # a loop that isn't the original's: what listen gives Play Original and
 # Insert is the equation, not the audio
 C.ok(int(vm["olen"]) > 0, "The audio listened to stays in memory to compare (Play Original)")
+
+# --------------------------------------------------------------------------
+# 1.1: a bassline's notes, swing, where each sound sits, long recordings,
+# one sound heard as two
+
+
+def render_to_orig(bpm, bars=1, stereo=False):
+    vm["steps"] = 16 * bars
+    n = int(240 * bars / bpm * SR)
+    if stereo:
+        call(fx, "render_loop_st", int(vm["REN"]), n, SR, 0, bpm, 2)
+        st = list(vm.mem[int(vm["REN"]):int(vm["REN"]) + 2 * n])
+        L, R = st[0::2], st[1::2]
+        put_orig(fx, [(a + b) / 2 for a, b in zip(L, R)])
+        side = int(vm["SIDE"])
+        for i, (a, b) in enumerate(zip(L, R)):
+            vm.mem[side + i] = (a - b) / 2
+    else:
+        call(fx, "render_loop", int(vm["REN"]), n, SR, 0, bpm, 2, -1)
+        put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+        side = int(vm["SIDE"])
+        for i in range(n):
+            vm.mem[side + i] = 0.0
+
+
+# a bassline: one sound at six notes, with a hi-hat on the eighths
+clear_all()
+BASS = dict(f0=55, terms=[(1, 0.8, 0.003, 0.25), (2, 0.4, 0.003, 0.15), (3, 0.25, 0.003, 0.1)])
+set_snd(fx, 0, **BASS)
+set_snd(fx, 1, **HAT)
+NOTES = {0: 0, 3: 3, 6: 7, 8: -2, 11: 5, 14: 10}
+set_pattern(fx, 0, {i: 1 for i in NOTES}, notes=NOTES)
+set_pattern(fx, 1, {i: 1 for i in range(0, 16, 2)})
+render_to_orig(120)
+call(fx, "listen", SR, 100)
+bass = [s for s in range(16) if snd(fx, s)["used"] and snd(fx, s)["glide"] < 0.1 and snd(fx, s)["noise"] == 0]
+C.eq(len(bass), 1, "A bassline at six notes: one sound, not six")
+if bass:
+    b = bass[0]
+    got = {i: C.notes(fx, b)[i] + round(12 * math.log2(snd(fx, b)["f0"] / 55)) for i in steps_of(b, 0.15)}
+    C.eq(sorted(steps_of(b, 0.15)), sorted(NOTES), "...on its six steps")
+    C.eq(got, {i: float(v) for i, v in NOTES.items()}, "...each at its note, to the semitone")
+h = [s for s in range(16) if snd(fx, s)["used"] and snd(fx, s)["f0"] > 1000]
+C.ok(h and not any(C.notes(fx, h[0])), "The hat (more noise than tone) keeps one note")
+
+# swing: a hat on every sixteenth, swung
+for sw in (0.33, 0.5):
+    clear_all()
+    set_snd(fx, 0, **KICK)
+    set_snd(fx, 1, **HAT)
+    set_pattern(fx, 0, {0: 1, 8: 1})
+    set_pattern(fx, 1, {i: (0.9 if i % 2 == 0 else 0.6) for i in range(16)})
+    vm["swing"] = sw
+    render_to_orig(110)
+    vm["swing"] = 0
+    call(fx, "listen", SR, 100)
+    C.near(vm["swing"], sw, 0.03, f"Swung {int(sw * 100)}%: the swing heard")
+    C.near(vm["heard_bpm"], 110, 0.1, f"...the tempo still")
+    h = [s for s in range(16) if snd(fx, s)["used"] and (snd(fx, s)["nctr"] > 6000 or snd(fx, s)["f0"] > 1000)]
+    C.ok(h and steps_of(h[0]) == set(range(16)), f"...every sixteenth on its step, swung ones too")
+    # (hats on every sixteenth leave each hat 90 ms: its own fade is the hard
+    # part, so the match is lower than for eighths; the steps and swing are exact)
+    ms = call(fx, "match_score", SR)
+    C.ok(ms >= 0.7, f"...and the equations, swung, match 70% or more ({ms:.3f})")
+vm["swing"] = 0
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **HAT)
+set_pattern(fx, 0, {0: 1, 8: 1})
+set_pattern(fx, 1, {i: 0.8 for i in range(16)})
+render_to_orig(110)
+call(fx, "listen", SR, 100)
+C.eq(vm["swing"], 0, "Straight sixteenths: no swing heard")
+
+# where each sound sits
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **SNARE)
+set_snd(fx, 2, **HAT)
+for s in range(3):
+    set_pattern(fx, s, PATS[s])
+for k, p in ((0, 0), (1, -0.4), (2, 0.6)):
+    vm.mem[int(vm["LPAN"]) + k] = p
+render_to_orig(120, stereo=True)
+for k in range(16):
+    vm.mem[int(vm["LPAN"]) + k] = 0
+call(fx, "listen", SR, 100)
+sounds = [snd(fx, s) for s in range(16)]
+pans = {}
+for s in range(16):
+    if not sounds[s]["used"]:
+        continue
+    kind = "kick" if sounds[s]["glide"] > 2 else "snare" if 150 < sounds[s]["f0"] < 250 else "hat"
+    pans[kind] = vm.mem[int(vm["LPAN"]) + s]
+C.near(pans.get("kick", 9), 0, 0.06, "Panned: the kick heard in the middle")
+C.near(pans.get("snare", 9), -0.4, 0.08, "...the snare 40% left")
+C.near(pans.get("hat", 9), 0.6, 0.08, "...the hat 60% right")
+vm["olen"] = vm["olen"]
+
+# a long recording (more than 1.0's 20 seconds): the same bar, 12 times
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **SNARE)
+for s in range(2):
+    set_pattern(fx, s, PATS[s])
+vm["steps"] = 16
+n = int(2.0 * SR)
+call(fx, "render_loop", int(vm["REN"]), n, SR, 0, 120, 2, -1)
+bar = list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n])
+put_orig(fx, bar * 12)
+side = int(vm["SIDE"])
+call(fx, "listen", SR, 100)
+C.eq(int(vm["olen"]), 24 * int(SR), "24 seconds heard, all of it")
+C.near(vm["heard_bpm"], 120, 0.1, "...its tempo")
+k = [s for s in range(16) if snd(fx, s)["used"] and snd(fx, s)["glide"] > 2]
+C.ok(k and steps_of(k[0]) == {0, 6, 8}, "...its bar's steps, from twelve times round")
+C.ok(int(vm["ORIGMAX"]) / 48000 >= 85, "Up to 87 seconds at 48 kHz can be listened to")
+
+# one sound heard two ways is one sound
+set_snd(fx, 0, f0=4000, terms=[(1, 0.3, 0.0005, 0.04), (1.342, 0.25, 0.0005, 0.04), (1.783, 0.25, 0.0005, 0.04)], noise=0.25, nctr=8000, nwid=1.5, natt=0.0005, ndec=0.05)
+set_snd(fx, 1, f0=4000, terms=[(1, 0.2, 0.0005, 0.04), (1.342, 0.15, 0.0005, 0.04), (1.783, 0.15, 0.0005, 0.04)], noise=0.3, nctr=8000, nwid=1.5, natt=0.0005, ndec=0.05)
+C.eq(call(fx, "same_sound", 0, 1, SR), 1, "A hat fitted once with its tones louder, once its noise: one sound")
+set_snd(fx, 0, **BASS)
+set_snd(fx, 1, f0=82.4, terms=BASS["terms"])
+C.eq(call(fx, "same_sound", 0, 1, SR), 1, "A bass at two notes (A1 and E2): one sound")
+set_snd(fx, 1, f0=110, terms=[(1, 0.8, 0.003, 1.5), (2, 0.4, 0.003, 1.2), (3, 0.25, 0.003, 1.0)])
+C.eq(call(fx, "same_sound", 0, 1, SR), 0, "...but not a sound that rings six times as long")
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **SNARE)
+C.eq(call(fx, "same_sound", 0, 1, SR), 0, "A kick and a snare: two")
+set_snd(fx, 0, **SNARE)
+set_snd(fx, 1, **HAT)
+C.eq(call(fx, "same_sound", 0, 1, SR), 0, "A snare and a hat: two")
 
 C.done()

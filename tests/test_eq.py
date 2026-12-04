@@ -341,4 +341,131 @@ call(fx, "eq_text", 0)
 C.eq(vm.getstr(int(vm["S_EQ"])), "f = 220.0 Hz (A3)", "With no fall the pitch line names the note")
 C.eq(vm.getstr(int(vm["S_TERMWORDS"])).split("; it ")[1], "starts at once and holds while the note does.", "A held sine says so")
 
+# --------------------------------------------------------------------------
+# 1.1: FM and the filter, in the closed form
+
+def amp_at(x, f, sr=SR):
+    x = np.asarray(x)
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    b = int(round(f * len(x) / sr))
+    return spec[b - 2:b + 3].max() / (len(x) / 4)
+
+
+set_snd(fx, 0, f0=200, terms=[(1, 1, 0, 30)])
+b0 = int(vm["SND"])
+vm.mem[b0 + int(vm["F_FMI"])] = 2
+vm.mem[b0 + int(vm["F_FMR"])] = 4
+vm.mem[b0 + int(vm["F_FMD"])] = 10 ** 6     # (an index that doesn't fade, for the measurement)
+x = C.render(fx, 0, 1.0)
+J0, J1, J2 = 0.22389, 0.57672, 0.35283     # Bessel's J0(2), J1(2), J2(2)
+C.near(amp_at(x, 1000) / amp_at(x, 200), J1 / J0, 0.08, "FM: the first sideband (200 + 800 Hz) against the carrier is J1(2)/J0(2), as Chowning's FM gives")
+C.near(amp_at(x, 1800) / amp_at(x, 1000), J2 / J1, 0.05, "FM: the second against the first is J2(2)/J1(2)")
+vm.mem[b0 + int(vm["F_FMD"])] = 0.1
+x = C.render(fx, 0, 1.0)
+C.near(amp_at(x[8000:], 1000), 0, 0.01, "FM: the index fades (e^(-t/D)): after 0.5 s the sideband has gone")
+C.near(amp_at(x[8000:], 200), 1, 0.03, "...leaving the plain sine")
+set_snd(fx, 0, f0=1000, terms=[(1, 1, 0, 30)])
+vm.mem[b0 + int(vm["F_LPF"])] = 1000
+vm.mem[b0 + int(vm["F_LPQ"])] = 2
+x = C.render(fx, 0, 0.5)
+C.near(amp_at(x, 1000), 2, 0.05, "Filter: a sine at the cutoff is raised by the resonance (Q 2: twice)")
+vm.mem[b0 + int(vm["F_LPF"])] = 500
+vm.mem[b0 + int(vm["F_LPQ"])] = 1
+x = C.render(fx, 0, 0.5)
+C.near(amp_at(x, 1000), 1 / math.sqrt(13), 0.01, "Filter: an octave above the cutoff, a two-pole low-pass's 1/sqrt((1-x^2)^2 + (x/Q)^2)")
+vm.mem[b0 + int(vm["F_LPE"])] = 1
+vm.mem[b0 + int(vm["F_LPD"])] = 0.05
+x = C.render(fx, 0, 0.5)
+C.ok(amp_at(x[:800], 1000) > 0.6 and amp_at(x[4000:], 1000) < 0.3, "Filter: the sweep starts it an octave higher (open) and closes it")
+call(fx, "eq_text", 0)
+lines = [vm.getstr(int(vm["S_EQ"]) + i) for i in range(int(vm["eq_lines"]))]
+C.eq(lines[2], "LP: low-pass at 500.0 Hz × 2^(1.00·e^(−t/0.050)), Q 1.00", "The filter written out")
+C.ok(lines[3].endswith("sin φ · LP"), "...and on each sine it shapes")
+vm.mem[b0 + int(vm["F_FMI"])] = 2
+vm.mem[b0 + int(vm["F_FMR"])] = 3.5
+vm.mem[b0 + int(vm["F_FMD"])] = 0.4
+call(fx, "eq_text", 0)
+lines = [vm.getstr(int(vm["S_EQ"]) + i) for i in range(int(vm["eq_lines"]))]
+C.eq(lines[2], "β(t) = 2.00·e^(−t/0.400) · sin(3.50 φ)", "FM written out")
+C.ok(lines[4].startswith("y(t) = 1.00") and "sin(φ + β)" in lines[4], "...and each sine's phase moved by it")
+
+# Generate: FM and filters where their makers use them, never on drums
+hasf = {k: 0 for k in K}
+for seed in range(1, 40):
+    for kind in ("BASS", "KEYS", "BELL", "KICK", "SNARE", "HAT"):
+        call(fx, "gen_sound", 13, K[kind], seed, 9)
+        call(fx, "gen_extras", 13, K[kind], seed)
+        b = int(vm["SND"]) + 13 * 64
+        hasf[kind] += (vm.mem[b + int(vm["F_LPF"])] > 0) + 2 * (vm.mem[b + int(vm["F_FMI"])] > 0)
+C.ok(hasf["BASS"] > 0 and hasf["KEYS"] > 0 and hasf["BELL"] > 0, f"Generate gives basses filters and keys and bells FM, sometimes {hasf}")
+C.eq((hasf["KICK"], hasf["SNARE"], hasf["HAT"]), (0, 0, 0), "...and the drums neither")
+call(fx, "gen_sound", 13, K["BELL"], 7, 9)
+before = snd(fx, 13)
+call(fx, "gen_extras", 13, K["BELL"], 7)
+after = snd(fx, 13)
+C.eq({k: v for k, v in after.items()}, before, "FM and filters come from a stream of their own: a sound's other numbers are 1.0's")
+
+# Generate: each step's note
+ok_key, walked, drums_still = True, 0, True
+for seed in range(1, 30):
+    vm["steps"] = 16
+    call(fx, "gen_loop", seed)
+    key = int(vm["loop_key"])
+    for lane in range(16):
+        kind = int(snd(fx, lane)["kind"])
+        offs = C.notes(fx, lane)
+        hits = pattern(fx, lane)
+        if kind in (K["BASS"], K["PLUCK"], K["KEYS"], K["BELL"]):
+            for o, h in zip(offs, hits):
+                if h > 0:
+                    walked += o != 0
+                    ok_key &= (int(snd(fx, lane)["root"]) + int(o) - key) % 12 in PENT
+                    ok_key &= abs(o) <= 7 or (kind == K["BASS"] and abs(o) == 12)
+        elif any(offs):
+            drums_still = False
+C.ok(walked > 0, f"Pitched lanes walk: {walked} steps off their own note")
+C.ok(ok_key, "...every note in the loop's minor pentatonic, within a fifth (a bass sometimes an octave)")
+C.ok(drums_still, "Drums and pads stay on their note")
+
+# the history keeps the notes, the mixer and swing
+call(fx, "gen_loop", 5)
+call(fx, "hist_reset", '"New"')
+P0 = int(vm["PITCH"])
+vm.mem[P0 + 3] = 5
+vm.mem[int(vm["LVOL"]) + 2] = -6
+vm.mem[int(vm["LPAN"]) + 2] = 0.5
+vm.mem[int(vm["LWID"]) + 2] = 0.7
+vm["swing"] = 0.3
+call(fx, "hist_push", '"Mix"')
+vm.mem[P0 + 3] = 0
+vm.mem[int(vm["LVOL"]) + 2] = 0
+vm["swing"] = 0
+call(fx, "hist_push", '"Back"')
+call(fx, "hist_undo")
+C.eq((vm.mem[P0 + 3], vm.mem[int(vm["LVOL"]) + 2], vm.mem[int(vm["LPAN"]) + 2], vm.mem[int(vm["LWID"]) + 2], vm["swing"]),
+     (5.0, -6.0, 0.5, 0.7, 0.3), "Undo brings back each step's note, the lane's volume, pan and width, and swing")
+
+# stereo: pan as two gains, width as the right noise's own share
+set_snd(fx, 0, f0=300, terms=[(1, 0.5, 0, 30)], noise=0.5, nctr=3000, nwid=2, natt=0, ndec=30)
+n = int(0.5 * SR)
+buf = int(vm["REN"])
+for i in range(2 * n):
+    vm.mem[buf + i] = 0.0
+call(fx, "snd_render_core", 0, buf, buf + 1, 2, n, 1, 1, 7, SR, n, 0.5, 1, 0)
+L = np.array(vm.mem[buf:buf + 2 * n:2]); R = np.array(vm.mem[buf + 1:buf + 2 * n:2])
+C.near(float(np.max(np.abs(2 * L - R))), 0, 1e-9, "Stereo: panned right, the left is the right turned down (width 0: the same noise)")
+for i in range(2 * n):
+    vm.mem[buf + i] = 0.0
+set_snd(fx, 0, f0=300, terms=[], noise=0.5, nctr=3000, nwid=2, natt=0, ndec=30)
+call(fx, "snd_render_core", 0, buf, buf + 1, 2, n, 1, 1, 7, SR, n, 1, 1, 1)
+L = np.array(vm.mem[buf:buf + 2 * n:2]); R = np.array(vm.mem[buf + 1:buf + 2 * n:2])
+C.near(float(np.corrcoef(L, R)[0, 1]), 0, 0.1, "Width 100%: the two sides' noise is unrelated")
+C.near(float(np.sqrt(np.mean(R * R)) / np.sqrt(np.mean(L * L))), 1, 0.1, "...and as loud each side")
+for i in range(2 * n):
+    vm.mem[buf + i] = 0.0
+call(fx, "snd_render_core", 0, buf, buf + 1, 2, n, 1, 1, 7, SR, n, 1, 1, 0.5)
+L = np.array(vm.mem[buf:buf + 2 * n:2]); R = np.array(vm.mem[buf + 1:buf + 2 * n:2])
+C.near(float(np.corrcoef(L, R)[0, 1]), 0.5, 0.1, "Width 50%: half the same")
+C.near(float(np.sqrt(np.mean(R * R)) / np.sqrt(np.mean(L * L))), 1, 0.1, "...and still as loud")
+
 C.done()
