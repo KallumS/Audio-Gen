@@ -32,6 +32,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.1" author="kallums" time="2026-12-04T23:00:00Z">
+        <changelog><![CDATA[Everything 1.0 left for later. Each step has its own note: a bass, a pluck, keys or a bell plays a melody over the loop's key, which you can change step by step (click a step under the lanes for a menu of notes, or use the scroll wheel). Swing: every second sixteenth late, up to three quarters of a step. Each lane has a volume, a pan and a width (its noise spread across the speakers), everything plays in stereo, and Insert Loop puts a stereo item. Two new parts for any sound's equation: FM (bells, electric pianos, growls) and a low-pass filter that sweeps (an acid bass) - Generate uses them where real instruments do. Listening: up to 87 seconds, and it now hears a bassline's notes, the swing, and where each sound sits left to right; a hi-hat heard two ways is one sound; low notes no longer read as extra hits. Projects saved with 1.0 open as they were.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
