@@ -40,6 +40,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.1.1" author="kallums" time="2026-12-04T23:30:00Z">
+        <changelog><![CDATA[Audio Gen now loads. 1.1 stopped REAPER from loading it at all: one part of its window (the keys [ and ], and Makes) was written in a way REAPER's language doesn't allow. Nothing else changes - every sound, loop and project is as before.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
