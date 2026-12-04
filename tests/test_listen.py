@@ -19,6 +19,7 @@ K = {n: int(vm[f"K_{n}"]) for n in ("KICK", "SNARE", "HAT", "PAD", "PLUCK", "HEA
 
 
 def clear_all():
+    vm["swing"] = 0          # (what the last listen heard; the next render must be straight)
     for s in range(16):
         call(fx, "snd_clear", s)
         vm.mem[int(vm["SND"]) + s * 64] = 0

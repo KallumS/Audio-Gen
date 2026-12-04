@@ -90,7 +90,7 @@ function find_hits(sr) local(H, nfr, f, i, e, e2, top, top2, before, before2, k,
   last = -1000;
   gap = max(1, floor(0.05 * sr / H));
   f = 0;
-  while (f < nfr && nh < 128) (
+  while (f < nfr && nh < HITMAX) (
     e = ENV[f]; e2 = ENVH[f];
     before = before2 = -200;
     k = max(0, f - 4);
@@ -734,9 +734,29 @@ function fit_sound(s, a, len, sr) local(N, hop, nf, j, b, k, top, fref, jstart, 
 // wide, frame by frame, weighted by loudness. 1 is the same, 0 nothing
 // alike.
 
+// Where step p starts, in samples from offset: the odd steps swung late.
+function step_pos(p, offset, sd) ( floor(offset + (p + ((p % 2) == 1 ? swing : 0)) * sd + 0.5); );
+
+// Where the hit of sound s at step p stops: the next hit of the same
+// sound, or of one in its choke group (n for none).
+function step_cut(s, p, total, n, offset, sd) local(j, nxt, s2)
+(
+  nxt = n; j = p + 1;
+  while (j < total && nxt == n) (
+    pat_get(s, j % steps) > 0 ? nxt = step_pos(j, offset, sd);
+    CHOKE[s] > 0 ? (
+      s2 = 0;
+      while (s2 < SNDN) ( s2 != s && CHOKE[s2] == CHOKE[s] && pat_get(s2, j % steps) > 0 && !MUTE[s2] ? nxt = step_pos(j, offset, sd); s2 += 1; );
+    );
+    j += 1;
+  );
+  nxt;
+);
+
 // The loop into dst: n samples from offset, at bpm, passes times round,
-// every sound but skip (-1 for all).
-function render_loop(dst, n, sr, offset, bpm, passes, skip) local(sd, p, i, s, v, at, nxt, j, total)
+// every sound but skip (-1 for all), each step at its note, swung. Mono,
+// as listening hears it: no lane volumes, pans or mutes.
+function render_loop(dst, n, sr, offset, bpm, passes, skip) local(sd, p, i, s, v, at, total)
 (
   memset(dst, 0, n);
   sd = 15 / bpm * sr;
@@ -748,11 +768,35 @@ function render_loop(dst, n, sr, offset, bpm, passes, skip) local(sd, p, i, s, v
     while (s < SNDN) (
       v = pat_get(s, i);
       v > 0 && s != skip && sndb(s)[F_USED] ? (
-        at = floor(offset + p * sd + 0.5);
-        // the next hit of the same sound stops this one
-        nxt = n; j = p + 1;
-        while (j < total && nxt == n) ( pat_get(s, j % steps) > 0 ? nxt = floor(offset + j * sd + 0.5); j += 1; );
-        at < n ? snd_render_add(s, dst + at, min(n - at, floor(snd_len(s) * sr) + 1), v, 1, 1 + i * 4 + s, sr, nxt - at);
+        at = step_pos(p, offset, sd);
+        at < n ? snd_render_add(s, dst + at, min(n - at, floor(snd_len(s) * sr) + 1), v, 2 ^ (PITCH[s * STEPMAX + i] / 12), 1 + i * 4 + s, sr, step_cut(s, p, total, n, offset, sd) - at);
+      );
+      s += 1;
+    );
+    p += 1;
+  );
+);
+
+// The loop as it plays, into dst interleaved stereo (n frames): each
+// lane's volume, pan and width, mutes left out - what Insert Loop puts in
+// the project.
+function render_loop_st(dst, n, sr, offset, bpm, passes) local(sd, p, i, s, v, at, total, lg)
+(
+  memset(dst, 0, 2 * n);
+  sd = 15 / bpm * sr;
+  total = steps * passes;
+  p = 0;
+  while (p < total) (
+    i = p % steps;
+    s = 0;
+    while (s < SNDN) (
+      v = pat_get(s, i);
+      v > 0 && sndb(s)[F_USED] && !MUTE[s] ? (
+        at = step_pos(p, offset, sd);
+        lg = 10 ^ (LVOL[s] / 20);
+        at < n ? snd_render_core(s, dst + 2 * at, dst + 2 * at + 1, 2, min(n - at, floor(snd_len(s) * sr) + 1), v,
+                                 2 ^ (PITCH[s * STEPMAX + i] / 12), 1 + i * 4 + s, sr, step_cut(s, p, total, n, offset, sd) - at,
+                                 lg * pan_l(LPAN[s]), lg * pan_r(LPAN[s]), LWID[s]);
       );
       s += 1;
     );
@@ -768,11 +812,13 @@ function band_db(buf, N, sr, k) local(lo, hi, b, e)
   10 * log10(e / (N * N) + 10^-12);
 );
 
-function match_score(sr) local(N, j, nf, k, da, db, d, w, sw, sc, ea, i)
+function match_score(sr) local(N, j, nf, k, da, db, d, w, sw, sc, ea, i, mlen)
 (
-  render_loop(REN, olen, sr, heard_offset, heard_bpm, ceil((olen - heard_offset) / (steps * 15 / heard_bpm * sr)), -1);
+  // (the first RENMAX samples: a long recording's opening is enough)
+  mlen = min(olen, RENMAX);
+  render_loop(REN, mlen, sr, heard_offset, heard_bpm, ceil((mlen - heard_offset) / (steps * 15 / heard_bpm * sr)), -1);
   N = pow2_near(0.05 * sr);
-  nf = floor(olen / N);
+  nf = floor(mlen / N);
   sw = 0; sc = 0;
   j = 0;
   while (j < nf) (
@@ -782,7 +828,7 @@ function match_score(sr) local(N, j, nf, k, da, db, d, w, sw, sc, ea, i)
       d = 0;
       k = 0;
       fft_frame(ORIG, olen, j * N, N, FFTA);
-      fft_frame(REN, olen, j * N, N, FFTB);
+      fft_frame(REN, mlen, j * N, N, FFTB);
       while (k < 24) (
         da = band_db(FFTA, N, sr, k);
         db = band_db(FFTB, N, sr, k);
@@ -811,7 +857,7 @@ function band_pow(buf, N, sr, k) local(lo, hi, b, e)
   e;
 );
 
-function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, total, p, pos, it, num, den, r, s2, v, vmax, sd)
+function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, total, p, pos, it, num, den, r, s2, v, vmax, sd, TONAL, NOFF, TPLS, NL, tl)
 (
   W = clamp(pow2_near(0.03 * sr), 256, 4096);
   TPL = FTAB;          // each sound's bands, 24 a sound: 384
@@ -820,6 +866,9 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
   SMAX = FTAB + 456;   // each sound's loudest band
   wsum = FTAB + 512;   // the weight of each band
   SN = max(1, cls_n);  // the sounds heard are the first SN
+  TONAL = FTAB + 600;  // a pitched sound's loudest sine's frequency (0: not pitched)
+  NOFF = FTAB + 620;   // its note at this step, in semitones
+  TPLS = FTAB + 640;   // the bands moved to that note: 384
   s = 0;
   while (s < SN) (
     sndb(s)[F_USED] ? (
@@ -846,13 +895,60 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
     b += 1;
   );
   memset(PAT, 0, SNDN * STEPMAX);
+  memset(PITCH, 0, SNDN * STEPMAX);
+  // which sounds can change note from step to step: a pitch that doesn't
+  // fall and sines louder than its noise; and where to look for it, its
+  // loudest sine
+  s = 0;
+  while (s < SN) (
+    TONAL[s] = 0;
+    sndb(s)[F_USED] && sndb(s)[F_GLIDE] < 0.1 ? (
+      wmax = 0; b = 0;
+      while (b < TERMS) ( term(s, b)[T_AMP] > wmax ? ( wmax = term(s, b)[T_AMP]; TONAL[s] = term(s, b)[T_RATIO] * sndb(s)[F_F0]; ); b += 1; );
+      wmax < sndb(s)[F_NOISE] ? TONAL[s] = 0;
+    );
+    s += 1;
+  );
+  NL = clamp(pow2_near(0.1 * sr), 1024, 8192);
   sd = 15 / heard_bpm * sr;
   p = 0;
-  pos = floor(heard_offset + 0.5);
-  while (pos < olen - W / 2 && p < 512) (
+  pos = step_pos(0, heard_offset, sd);
+  while (pos < olen - W / 2 && p < 4096) (
+    // each pitched sound's note here: where its loudest sine's new energy
+    // peaks, within an octave of where it was fitted, to the nearest semitone
+    s = 0; tl = 0; while (s < SN) ( tl += TONAL[s] > 0; NOFF[s] = 0; s += 1; );
+    tl ? (
+      fft_frame(ORIG, olen, pos, NL, FFTA);
+      fft_frame(ORIG, olen, pos - NL, NL, FFTB);
+      s = 0;
+      while (s < SN) (
+        NOFF[s] = 0;
+        TONAL[s] > 0 ? (
+          b = max(2, floor(TONAL[s] * 2 ^ (-12.5 / 12) * NL / sr)); wt = 0; r = 0;
+          while (b <= min(NL / 2 - 2, ceil(TONAL[s] * 2 ^ (12.5 / 12) * NL / sr))) (
+            num = pw(FFTA, b) - pw(FFTB, b);
+            num > wt ? ( wt = num; r = b; );
+            b += 1;
+          );
+          r > 0 ? NOFF[s] = clamp(floor(12 * log(r * sr / NL / TONAL[s]) / log(2) + 0.5), -12, 12);
+        );
+        s += 1;
+      );
+    );
     fft_frame(ORIG, olen, pos, W, FFTA);
     fft_frame(ORIG, olen, pos - W, W, FFTB);
     b = 0; while (b < 24) ( X[b] = max(0, band_pow(FFTA, W, sr, b) - band_pow(FFTB, W, sr, b)); b += 1; );
+    // a sound at another note: its bands moved (a band is 4.5 semitones)
+    s = 0;
+    while (s < SN) (
+      b = 0;
+      while (b < 24) (
+        r = b - NOFF[s] / 4.5; total = floor(r); wt = r - total;
+        TPLS[s * 24 + b] = (total >= 0 && total < 24 ? TPL[s * 24 + total] : 0) * (1 - wt) + (total + 1 >= 0 && total + 1 < 24 ? TPL[s * 24 + total + 1] : 0) * wt;
+        b += 1;
+      );
+      s += 1;
+    );
     s = 0; while (s < SN) ( PW_[s] = 0; s += 1; );
     it = 0;
     while (it < 40) (
@@ -863,9 +959,9 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
           b = 0;
           while (b < 24) (
             r = X[b];
-            s2 = 0; while (s2 < SN) ( s2 != s ? r -= PW_[s2] * TPL[s2 * 24 + b]; s2 += 1; );
-            num += wsum[b] * TPL[s * 24 + b] * r;
-            den += wsum[b] * sqr(TPL[s * 24 + b]);
+            s2 = 0; while (s2 < SN) ( s2 != s ? r -= PW_[s2] * TPLS[s2 * 24 + b]; s2 += 1; );
+            num += wsum[b] * TPLS[s * 24 + b] * r;
+            den += wsum[b] * sqr(TPLS[s * 24 + b]);
             b += 1;
           );
           PW_[s] = den > 0 ? max(0, num / den) : 0;
@@ -878,11 +974,11 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
     while (s < SN) (
       v = sqrt(PW_[s]);
       // (not yet clamped to 1: the loudest becomes 1 below)
-      v >= 0.2 ? PAT[s * STEPMAX + p % steps] = max(PAT[s * STEPMAX + p % steps], v);
+      v >= 0.2 && v > PAT[s * STEPMAX + p % steps] ? ( PAT[s * STEPMAX + p % steps] = v; PITCH[s * STEPMAX + p % steps] = NOFF[s]; );
       s += 1;
     );
     p += 1;
-    pos = floor(heard_offset + p * sd + 0.5);
+    pos = step_pos(p, heard_offset, sd);
   );
   // the loudest hit of each sound plays at 1: its height goes in its gain
   s = 0;
@@ -896,20 +992,112 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
   );
 );
 
+// Where sound c sits (1.1): its hits' first 30 ms in the left (middle
+// plus side) against the right (middle less side), as a pan whose near
+// side plays at 1. Its height was fitted from the middle, (L + R) / 2:
+// put back what the pan takes away.
+function hear_pan(c, sr) local(k, i, at, el, er, x, y, aL, aR, p)
+(
+  el = er = 0;
+  k = 0;
+  while (k < hits_n) (
+    HITS[k * 8 + 3] == c ? (
+      at = HITS[k * 8]; i = at;
+      while (i < min(olen, at + floor(0.03 * sr))) ( x = ORIG[i]; y = SIDE[i]; el += sqr(x + y); er += sqr(x - y); i += 1; );
+    );
+    k += 1;
+  );
+  aL = sqrt(el); aR = sqrt(er);
+  p = aL <= 0 && aR <= 0 ? 0 : aL >= aR ? aR / aL - 1 : 1 - aL / aR;
+  p = abs(p) < 0.05 ? 0 : floor(p * 100 + 0.5) / 100;
+  LPAN[c] = p;
+  sndb(c)[F_GAIN] *= 2 / (pan_l(p) + pan_r(p));
+);
+
 // --------------------------------------------------------------------------
 // 6. All of it. Returns how many sounds were heard (0: silence).
 
-// Whether two heard sounds are one: both mostly noise around the same
-// centre (within half an octave), or both pitched within a third of an
-// octave, falling alike.
-function same_sound(i, j) local(a, b, ta, tb, k)
+// A sound's first 30 ms in 24 bands, in dB from its loudest, into dst.
+function snd_bands(s, sr, dst) local(W, b, top)
+(
+  W = clamp(pow2_near(0.03 * sr), 256, 4096);
+  memset(REN, 0, W);
+  snd_render_add(s, REN, W, 1, 1, 7, sr, W);
+  fft_frame(REN, W, 0, W, FFTA);
+  top = 0; b = 0;
+  while (b < 24) ( dst[b] = band_pow(FFTA, W, sr, b); top = max(top, dst[b]); b += 1; );
+  b = 0; while (b < 24) ( dst[b] = 10 * log10(dst[b] / max(top, 10^-30) + 10^-9); b += 1; );
+);
+
+// Whether two heard sounds are one:
+// - both mostly noise around the same centre (within half an octave);
+// - both pitched within a third of an octave, falling alike;
+// - (1.1) one instrument at two notes: both pitched, not falling, within
+//   an octave, the same overtones (their first three ratios within 3%)
+//   ringing alike (the first's fade within a factor of 2);
+// - (1.1) or, whatever their parts, the same sound: their first 30 ms
+//   within 4 dB a band, on average, where either has anything.
+function same_sound(i, j, sr) local(a, b, ta, tb, k, n, ok, d, cnt, BA, BB_)
 (
   a = sndb(i); b = sndb(j);
   ta = 0; tb = 0; k = 0;
   while (k < TERMS) ( ta = max(ta, term(i, k)[T_AMP]); tb = max(tb, term(j, k)[T_AMP]); k += 1; );
-  (a[F_NOISE] > ta) != (b[F_NOISE] > tb) ? 0 :
-  a[F_NOISE] > ta ? abs(log(a[F_NCTR] / b[F_NCTR]) / log(2)) < 0.5 :
-  abs(log(a[F_F0] / b[F_F0]) / log(2)) < 0.4 && (a[F_GLIDE] > 1) == (b[F_GLIDE] > 1);
+  ok = 0;
+  (a[F_NOISE] > ta) == (b[F_NOISE] > tb) ? (
+    ok = a[F_NOISE] > ta ? abs(log(a[F_NCTR] / b[F_NCTR]) / log(2)) < 0.5 :
+         abs(log(a[F_F0] / b[F_F0]) / log(2)) < 0.4 && (a[F_GLIDE] > 1) == (b[F_GLIDE] > 1);
+    !ok && a[F_NOISE] <= ta && a[F_GLIDE] < 0.1 && b[F_GLIDE] < 0.1 && abs(log(a[F_F0] / b[F_F0]) / log(2)) <= 1.05 ? (
+      n = min(3, min(snd_terms(i), snd_terms(j)));
+      ok = n >= 1;
+      k = 0;
+      while (k < n) ( abs(term(i, k)[T_RATIO] / term(j, k)[T_RATIO] - 1) > 0.03 ? ok = 0; k += 1; );
+      ok && max(term(i, 0)[T_DEC] / term(j, 0)[T_DEC], term(j, 0)[T_DEC] / term(i, 0)[T_DEC]) > 2 ? ok = 0;
+    );
+  );
+  !ok ? (
+    BA = FTAB + 1100; BB_ = FTAB + 1130;
+    snd_bands(i, sr, BA);
+    snd_bands(j, sr, BB_);
+    d = 0; cnt = 0; k = 0;
+    while (k < 24) ( max(BA[k], BB_[k]) > -40 ? ( d += abs(max(BA[k], -60) - max(BB_[k], -60)); cnt += 1; ); k += 1; );
+    ok = cnt > 0 && d / cnt < 4;
+  );
+  ok;
+);
+
+// Swing (1.1): how late the hits between the eighths come. Each hit's
+// place in its eighth (0 on it, 1 half way); those past a quarter of the
+// way are the second sixteenths: if most of them agree, the median of how
+// late they are is the swing.
+function find_swing(sr) local(k, d, u, n, i, j, t, med, agree, L)
+(
+  swing = 0;
+  L = PEAKS + 400;   // delays, to sort (up to 1024)
+  n = 0;
+  k = 0;
+  while (k < hits_n) (
+    d = (HITS[k * 8] - heard_offset) / step_len;
+    u = d - 2 * floor(d / 2);
+    u > 0.75 && u < 1.85 ? ( L[n] = u - 1; n += 1; );
+    k += 1;
+  );
+  n >= 2 ? (
+    i = 1;
+    while (i < n) ( j = i; while (j > 0 && L[j - 1] > L[j]) ( t = L[j]; L[j] = L[j - 1]; L[j - 1] = t; j -= 1; ); i += 1; );
+    med = L[floor(n / 2)];
+    agree = 0; k = 0; while (k < n) ( abs(L[k] - med) < 0.1 ? agree += 1; k += 1; );
+    med >= 0.08 && agree >= 0.6 * n ? swing = clamp(floor(med * 100 + 0.5) / 100, 0, 0.75);
+  );
+  swing;
+);
+
+// Which step hit k is on: the nearer of the even step and the swung odd one.
+function hit_step(k) local(d, e, o)
+(
+  d = (HITS[k * 8] - heard_offset) / step_len;
+  e = 2 * floor(d / 2 + 0.5);
+  o = 2 * floor((d - swing - 1) / 2 + 0.5) + 1;
+  abs(d - e) <= abs(d - o - swing) ? e : o;
 );
 
 function fit_cluster(c, sr) local(h, a, nxt, top, k)
@@ -933,8 +1121,9 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
     0;
   ) : (
     find_grid(sr, fallback_bpm);
-    group_hits(sr);
     heard_offset = HITS[0];
+    find_swing(sr);
+    group_hits(sr);
     // first: each sound from its clearest hit, as it is
     SRCB = ORIG;
     c = 0;
@@ -946,7 +1135,7 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
       k = 0;
       while (k < hits_n) (
         HITS[k * 8 + 3] == c ? (
-          st = floor((HITS[k * 8] - HITS[0]) / step_len + 0.5) % steps;
+          st = hit_step(k) % steps;
           v = HITS[k * 8 + 2] / max(0.000001, top);
           pat_set(c, st, max(pat_get(c, st), max(0.05, v)));
         );
@@ -961,7 +1150,7 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
     while (i < cls_n) (
       c = i + 1;
       while (c < cls_n) (
-        sndb(i)[F_USED] && sndb(c)[F_USED] && same_sound(i, c) ? (
+        sndb(i)[F_USED] && sndb(c)[F_USED] && same_sound(i, c, sr) ? (
           k = CLS[c * 8 + 3] > CLS[i * 8 + 3] ? c : i;
           st = k == c ? i : c;
           k == c ? ( memcpy(sndb(i), sndb(c), SNDW); CLS[i * 8 + 3] = CLS[c * 8 + 3]; );
@@ -975,12 +1164,21 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
       );
       i += 1;
     );
-    cls_n > 1 ? step_hits(sr);
+    memset(PITCH, 0, SNDN * STEPMAX);
+    cls_n > 1 || hits_n > 1 ? step_hits(sr);
+    // where each sound sits: its hits' first 30 ms, left against right
+    c = 0;
+    while (c < cls_n) ( sndb(c)[F_USED] ? hear_pan(c, sr); c += 1; );
     // the sounds heard in the first lanes, in order, no gaps
     k = 0; c = 0;
     while (c < cls_n) (
       sndb(c)[F_USED] ? (
-        c != k ? ( memcpy(sndb(k), sndb(c), SNDW); memcpy(PAT + k * STEPMAX, PAT + c * STEPMAX, STEPMAX); sndb(c)[F_USED] = 0; pat_clear(c); );
+        c != k ? (
+          memcpy(sndb(k), sndb(c), SNDW); memcpy(PAT + k * STEPMAX, PAT + c * STEPMAX, STEPMAX);
+          memcpy(PITCH + k * STEPMAX, PITCH + c * STEPMAX, STEPMAX); LPAN[k] = LPAN[c];
+          sndb(c)[F_USED] = 0; pat_clear(c); memset(PITCH + c * STEPMAX, 0, STEPMAX); LPAN[c] = 0;
+        );
+        LVOL[k] = 0; LWID[k] = 0;
         k += 1;
       );
       c += 1;

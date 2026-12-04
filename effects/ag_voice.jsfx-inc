@@ -39,6 +39,11 @@ function voice_setup()
   V_LEN = 20;   // samples it lasts (struck once), or 0 while a held note
   V_D = 24;     // each sine's e^(-t/D), 8
   V_DM = 32;    // and its step, 8
+  V_FE = 40; V_FMM = 41;   // the FM index's e^(-t/Dbeta), and its step
+  V_LE = 42; V_LMM = 43;   // the filter's sweep's e^(-t/De), and its step
+  V_RNG2 = 44; V_JC1 = 45; V_JC2 = 46;   // the right channel's own noise
+  LANEG = VOX + NV * VW;   // each lane's left and right gain, then its width's two
+
 );
 
 function vx_len(s) local(b, k, t, L, a, held)
@@ -107,6 +112,9 @@ function voice_start(s, note, chan, vel, fmul, nseed, once) local(v, best, e, ol
   );
   e[V_NC] = min(30, sqrt(1.5 / max(en, 10^-9)));
   e[V_RNG] = floor(abs(nseed)) * 7919 + 1;
+  e[V_RNG2] = floor(abs(nseed)) * 7919 + 104729;
+  e[V_FE] = 1; e[V_FMM] = exp(-1 / (b[F_FMD] * srate));
+  e[V_LE] = 1; e[V_LMM] = exp(-1 / (b[F_LPD] * srate));
   k = 0;
   while (k < TERMS) (
     t = b + F_TERM + k * TERMW;
@@ -173,7 +181,7 @@ function seq_step(i) local(s)
   while (s < SNDN) (
     PAT[s * STEPMAX + i] > 0 && SND[s * SNDW + F_USED] && !MUTE[s] ? (
       voice_choke(s);
-      voice_start(s, -1, -1, PAT[s * STEPMAX + i], 1, 1 + i * 4 + s, 1);
+      voice_start(s, -1, -1, PAT[s * STEPMAX + i], 2 ^ (PITCH[s * STEPMAX + i] / 12), 1 + i * 4 + s, 1);
     );
     s += 1;
   );
@@ -181,11 +189,22 @@ function seq_step(i) local(s)
 );
 
 // The MIDI of one block, the window's requests, and the loop's clock.
-function voice_block() local(ofs, m1, m2, m3, st, ch, b, synced)
+function voice_block() local(ofs, m1, m2, m3, st, ch, b, synced, k, w)
 (
   rel_dec = slider2 > 0 ? 1000 / (slider2 * srate) : 1;
   out_gain = 10 ^ (slider1 / 20);
   choke_dec = 1 / (0.005 * srate);
+  // each lane's volume and pan as two gains, its width as the right
+  // noise's share of its own (worked out once a block)
+  k = 0;
+  while (k < SNDN) (
+    w = 10 ^ (LVOL[k] / 20);
+    LANEG[4 * k] = w * min(1, 1 - LPAN[k]);
+    LANEG[4 * k + 1] = w * min(1, 1 + LPAN[k]);
+    LANEG[4 * k + 2] = 1 - LWID[k];
+    LANEG[4 * k + 3] = sqrt(max(0, 1 - sqr(1 - LWID[k])));
+    k += 1;
+  );
   aud_stop ? (
     voice_all_off(); seq_on = 0; orig_on = 0; aud_stop = 0; aud_loop = 0;
   );
@@ -230,16 +249,21 @@ function voice_block() local(ofs, m1, m2, m3, st, ch, b, synced)
 );
 
 // One output value: the loop's clock, every voice, the original.
-function voice_tick() local(v, e, out, n, b, t, eg, P, fi, k, tt, a, y, g, kk, v1, v2, v3, w, st, ne, x, i, f, sr2)
+// One output pair (vo_l, vo_r): the loop's clock, every voice, the original.
+// Swing: an odd step (the second sixteenth of each eighth) plays swing of
+// a step late.
+function voice_tick() local(v, e, outl, outr, n, b, t, eg, P, fi, k, tt, a, y, yn, yr, g, kk, v1, v2, v3, w, st, ne, x, i, f, sr2, j, beta, bt, mr, fc, lp, lpn, lg, gn)
 (
   seq_on ? (
     seq_beat >= 0 ? (
-      i = floor(seq_beat * 4);
-      i != seq_last ? ( seq_last = i; steps > 0 ? seq_step(i % steps); );
+      x = seq_beat * 4;
+      i = floor(x);
+      j = (i % 2) == 1 && x - i < swing ? i - 1 : i;
+      j != seq_last ? ( seq_last = j; steps > 0 ? seq_step(j % steps); );
     );
     seq_beat += seq_inc;
   );
-  out = 0;
+  outl = outr = 0;
   n = 0;
   sr2 = 0.49 * srate;
   v = 0;
@@ -252,17 +276,25 @@ function voice_tick() local(v, e, out, n, b, t, eg, P, fi, k, tt, a, y, g, kk, v
       eg = e[V_EG];
       P = b[F_F0] * e[V_FMUL] * (t + b[F_GLIDE] * b[F_GTIME] * (1 - eg));
       fi = b[F_F0] * e[V_FMUL] * (1 + b[F_GLIDE] * eg);
+      beta = b[F_FMI] > 0 ? b[F_FMI] * e[V_FE] : 0;
+      mr = b[F_FMR];
+      lp = b[F_LPF] > 0;
+      fc = lp ? b[F_LPF] * 2 ^ (b[F_LPE] * e[V_LE]) : 0;
       y = 0;
       k = 0;
       while (k < TERMS) (
         tt = b + F_TERM + k * TERMW;
         a = tt[T_AMP];
         a > 0 && tt[T_RATIO] * fi < sr2 ? (
-          y += a * (tt[T_ATT] > 0 ? min(1, t / tt[T_ATT]) : 1) * e[V_D + k] * sin(2 * $pi * tt[T_RATIO] * P);
+          bt = min(beta, max(0, (sr2 / fi - tt[T_RATIO]) / mr - 1));
+          y += a * (tt[T_ATT] > 0 ? min(1, t / tt[T_ATT]) : 1) * e[V_D + k]
+                 * (lp ? 1 / sqrt(sqr(1 - sqr(tt[T_RATIO] * fi / fc)) + sqr(tt[T_RATIO] * fi / fc / b[F_LPQ])) : 1)
+                 * sin(2 * $pi * tt[T_RATIO] * P + bt * sin(2 * $pi * mr * P));
         );
         e[V_D + k] *= e[V_DM + k];
         k += 1;
       );
+      yn = yr = 0;
       b[F_NOISE] > 0 ? (
         st = e[V_RNG] * 16807; st = st - floor(st / 2147483647) * 2147483647; e[V_RNG] = st;
         w = 2 * (st / 2147483647) - 1;
@@ -272,25 +304,47 @@ function voice_tick() local(v, e, out, n, b, t, eg, P, fi, k, tt, a, y, g, kk, v
         v2 = e[V_IC2] + g * v1;
         e[V_IC1] = 2 * v1 - e[V_IC1]; e[V_IC2] = 2 * v2 - e[V_IC2];
         ne = (b[F_NATT] > 0 ? min(1, t / b[F_NATT]) : 1) * e[V_NE];
-        y += b[F_NOISE] * ne * e[V_NC] * kk * v1;
+        lpn = lp ? 1 / sqrt(sqr(1 - sqr(b[F_NCTR] / fc)) + sqr(b[F_NCTR] / fc / b[F_LPQ])) : 1;
+        gn = b[F_NOISE] * ne * lpn * e[V_NC] * kk;
+        yn = gn * v1;
+        // the right's noise: its share of a noise of its own (the lane's width)
+        LANEG[4 * e[V_SND] + 3] > 0 ? (
+          st = e[V_RNG2] * 16807; st = st - floor(st / 2147483647) * 2147483647; e[V_RNG2] = st;
+          w = 2 * (st / 2147483647) - 1;
+          v3 = w - e[V_JC2];
+          v1 = (e[V_JC1] + g * v3) / (1 + g * (g + kk));
+          v2 = e[V_JC2] + g * v1;
+          e[V_JC1] = 2 * v1 - e[V_JC1]; e[V_JC2] = 2 * v2 - e[V_JC2];
+          yr = LANEG[4 * e[V_SND] + 2] * yn + LANEG[4 * e[V_SND] + 3] * gn * v1;
+        ) : yr = yn;
       );
       e[V_NE] *= e[V_NM];
+      e[V_FE] *= e[V_FMM];
+      e[V_LE] *= e[V_LMM];
       e[V_EG] = eg * e[V_GM];
       e[V_ON] == 2 ? ( e[V_REL] -= rel_dec; ) : e[V_ON] == 3 ? ( e[V_REL] -= choke_dec; );
-      out += y * b[F_GAIN] * e[V_VEL] * max(0, e[V_REL]);
+      lg = b[F_GAIN] * e[V_VEL] * max(0, e[V_REL]);
+      outl += (y + yn) * lg * LANEG[4 * e[V_SND]];
+      outr += (y + yr) * lg * LANEG[4 * e[V_SND] + 1];
       e[V_T] += 1;
       e[V_REL] <= 0 || (e[V_LEN] > 0 && e[V_T] >= e[V_LEN]) ? e[V_ON] = 0;
     );
     v += 1;
   );
-  // the audio listened to, for comparing
+  // the audio listened to, for comparing: its middle and side as it was
   orig_on ? (
     i = floor(orig_pos); f = orig_pos - i;
-    i + 1 < olen ? ( out += ORIG[i] + (ORIG[i + 1] - ORIG[i]) * f; n += 1; ) : orig_on = 0;
+    i + 1 < olen ? (
+      y = ORIG[i] + (ORIG[i + 1] - ORIG[i]) * f;
+      w = SIDE[i] + (SIDE[i + 1] - SIDE[i]) * f;
+      outl += y + w; outr += y - w; n += 1;
+    ) : orig_on = 0;
     orig_pos += orate / srate;
   );
   voices_on = n + seq_on;
-  out * out_gain;
+  vo_l = outl * out_gain;
+  vo_r = outr * out_gain;
+  vo_l;
 );
 
 // Capture: armed (1), it waits for REAPER to play; then (2) everything
@@ -302,6 +356,7 @@ function capture_tick()
   cap_state == 2 ? (
     play_state == 1 || play_state == 5 ? (
       ORIG[cap_pos] = 0.5 * (spl0 + spl1);
+      SIDE[cap_pos] = 0.5 * (spl0 - spl1);
       cap_pos += 1;
       cap_pos >= ORIGMAX ? cap_state = 3;
     ) : cap_state = 3;

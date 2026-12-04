@@ -138,12 +138,20 @@ def pattern(fx, s):
     return [vm.mem[b + i] for i in range(int(vm["steps"]))]
 
 
-def set_pattern(fx, s, steps):
-    """steps: {step: velocity}"""
+def set_pattern(fx, s, steps, notes=None):
+    """steps: {step: velocity}; notes: {step: semitones} (0 elsewhere)."""
     vm = fx.vm
     b = int(vm["PAT"]) + s * 32
+    p = int(vm["PITCH"]) + s * 32
     for i in range(32):
         vm.mem[b + i] = steps.get(i, 0.0)
+        vm.mem[p + i] = (notes or {}).get(i, 0.0)
+
+
+def notes(fx, s):
+    vm = fx.vm
+    p = int(vm["PITCH"]) + s * 32
+    return [vm.mem[p + i] for i in range(int(vm["steps"]))]
 
 
 def put_orig(fx, samples, rate=None):

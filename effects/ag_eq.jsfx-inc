@@ -38,13 +38,15 @@ function eq_setup()
   MUTE = 1632;        // which sounds the loop leaves out
   CHOKE = 1648;       // choke groups: a sound stops the others in its group
   EQLT = 1664;        // which term each line of the equation is (16)
-  HIST = 4096;        // the history: HISTN snapshots of SNAPW
-  SNAPW = 2048;
-  HISTN = 64;         // to 135168
+  LVOL = 1696;        // each lane's volume (dB)
+  LPAN = 1712;        // each lane's pan, -1 (left) to 1 (right)
+  LWID = 1728;        // each lane's width: how far apart its noise is, 0 to 1
+  PITCH = 2048;       // each step's note, in semitones from the sound's own: 512
   VOX = 135168;       // the voices (ag_voice): 24 of 48
-  HITS = 137216;      // hits heard (ag_listen), 8 each, 128
-  PEAKS = 139264;     // peaks found, clusters (ag_listen)
-  FTAB = 141312;      // a frame table (ag_listen), 10 a frame, 1500 frames
+  HITS = 137216;      // hits heard (ag_listen), 8 each, 1024
+  HITMAX = 1024;
+  PEAKS = 145408;     // peaks found, clusters (ag_listen)
+  FTAB = 147456;      // a frame table (ag_listen), 10 a frame, 1500 frames
   FFTA = 196608;      // FFT buffers, on 65536 boundaries
   FFTB = 262144;
   MAG = 327680;       // a magnitude spectrum
@@ -54,17 +56,24 @@ function eq_setup()
   DISP = 458752;      // the drawn sound: min and max per column (ag_ui)
   PREP = 491520;      // the power just before a hit, bin by bin (ag_listen)
   MAGN = 499712;      // a spectrum less what sounded before it (ag_listen)
-  ORIG = 1048576;     // the audio listened to, up to ORIGMAX samples
-  ORIGMAX = 1048576;
-  REN = 2097152;      // a render: the loop, a sound
-  RENMAX = 1048576;
-  TMP = 3145728;      // reading a file
-  RES = 4194304;      // spare: as long as ORIG
-  MEMTOP = 5242880;
+  TMP = 1048576;      // reading a file
+  REN = 2097152;      // a render: the loop (stereo for Insert), a sound
+  RENMAX = 2097152;
+  HIST = 4194304;     // the history: HISTN snapshots of SNAPW
+  SNAPW = 4096;
+  HISTN = 64;         // to 4456448
+  ORIG = 8388608;     // the audio listened to (its middle, L+R over 2), up to
+  ORIGMAX = 4194304;  // 2^22 samples: 87 seconds at 48 kHz
+  SIDE = 12582912;    // and its side, L-R over 2, for where each sound sits
+  MEMTOP = 16777216;
   // a sound's fields
   F_USED = 0; F_KIND = 1; F_F0 = 2; F_GLIDE = 3; F_GTIME = 4;
   F_NOISE = 5; F_NCTR = 6; F_NWID = 7; F_NATT = 8; F_NDEC = 9;
   F_GAIN = 10; F_ROOT = 11; F_SEED = 14; F_SRC = 15; F_TERM = 16;
+  // FM: every sine's phase moved by beta(t) sin(m phi), beta = I e^(-t/Dbeta)
+  F_FMI = 56; F_FMR = 57; F_FMD = 58;
+  // a low-pass on every part: cutoff fc 2^(E e^(-t/De)), resonance Q (0: none)
+  F_LPF = 59; F_LPQ = 60; F_LPE = 61; F_LPD = 62;
   // a sine's fields
   T_RATIO = 0; T_AMP = 1; T_ATT = 2; T_DEC = 3;
   // where a sound came from
@@ -175,6 +184,8 @@ function snd_clear(s) local(b)
   b[F_NDEC] = 0.1;
   b[F_GAIN] = 1;
   b[F_ROOT] = 57;
+  b[F_FMR] = 1; b[F_FMD] = 0.2;
+  b[F_LPQ] = 0.707; b[F_LPD] = 0.1;
 );
 
 function term_set(s, k, r, a, att, dec) local(t)
@@ -223,6 +234,13 @@ function snd_tidy(s) local(b, k, t)
   b[F_GAIN] = clamp(b[F_GAIN], 0, 4);
   b[F_ROOT] = clamp(floor(b[F_ROOT] + 0.5), 0, 127);
   b[F_SRC] = clamp(floor(b[F_SRC] + 0.5), 0, 2);
+  b[F_FMI] = clamp(b[F_FMI], 0, 20);
+  b[F_FMR] = clamp(b[F_FMR], 0.01, 32);
+  b[F_FMD] = clamp(b[F_FMD], 0.002, HOLD + 10);
+  b[F_LPF] = b[F_LPF] < 20 ? 0 : clamp(b[F_LPF], 20, 20000);
+  b[F_LPQ] = clamp(b[F_LPQ], 0.3, 12);
+  b[F_LPE] = clamp(b[F_LPE], 0, 8);
+  b[F_LPD] = clamp(b[F_LPD], 0.002, HOLD + 10);
   k = 0;
   while (k < TERMS) (
     t = term(s, k);
@@ -693,6 +711,61 @@ function gen_pattern(s, kind, seed, steps)
   );
 );
 
+// FM and a filter, for the kinds whose real makers have them (1.1): each
+// lane's own stream, 80 + lane, so the sounds 1.0 made are unchanged but
+// for these. A bass a squelchy filter falling from up to four octaves
+// above (an acid line), a pluck or a pad a softening one, keys an FM
+// electric piano (Chowning's: carrier and modulator 1 : 1, the index
+// dying fast), a bell an FM bell (1 : 3.5, inharmonic), a zap a growl.
+function gen_extras(s, kind, seed) local(b)
+(
+  stream(seed, 80 + s);
+  b = sndb(s);
+  kind == K_BASS && chance(0.6) ? (
+    b[F_LPF] = rnd_log(80, 400); b[F_LPQ] = rnd_in(2, 8); b[F_LPE] = rnd_in(2, 4); b[F_LPD] = rnd_log(0.05, 0.3);
+  ) :
+  (kind == K_PLUCK || kind == K_PAD) && chance(0.4) ? (
+    b[F_LPF] = rnd_log(400, 2000); b[F_LPQ] = rnd_in(0.7, 2); b[F_LPE] = rnd_in(1, 3); b[F_LPD] = kind == K_PAD ? rnd_log(0.5, 2) : rnd_log(0.1, 0.5);
+  ) :
+  kind == K_KEYS && chance(0.4) ? (
+    b[F_FMI] = rnd_in(1.5, 4); b[F_FMR] = 1; b[F_FMD] = rnd_log(0.2, 0.8);
+  ) :
+  kind == K_BELL && chance(0.3) ? (
+    b[F_FMI] = rnd_in(2, 6); b[F_FMR] = 3.5; b[F_FMD] = rnd_log(0.5, 2);
+  ) :
+  kind == K_ZAP && chance(0.4) ? (
+    b[F_FMI] = rnd_in(2, 8); b[F_FMR] = rnd_in(0.5, 2); b[F_FMD] = rnd_log(0.05, 0.3);
+  );
+);
+
+// Each step's note (1.1): a bass, a pluck, keys or a bell walks the
+// loop's minor pentatonic from its own note - never further than a fifth,
+// sometimes an octave down or up - on its own stream, 90 + lane. Drums
+// and pads stay on their note.
+function gen_notes(s, kind, seed, key) local(i, n0, pc, d, off, k)
+(
+  stream(seed, 90 + s);
+  memset(PITCH + s * STEPMAX, 0, STEPMAX);
+  kind == K_BASS || kind == K_PLUCK || kind == K_KEYS || kind == K_BELL ? (
+    n0 = sndb(s)[F_ROOT];
+    i = 1;
+    while (i < STEPMAX) (
+      PAT[s * STEPMAX + i] > 0 && chance(0.5) ? (
+        // a pentatonic note within a fifth of the sound's own
+        k = 0; off = 0;
+        while (k < 20) (
+          d = rnd_int(15) - 7;
+          pc = (n0 + d - key + 120) % 12;
+          pc == 0 || pc == 3 || pc == 5 || pc == 7 || pc == 10 ? ( off = d; k = 20; ) : k += 1;
+        );
+        kind == K_BASS && chance(0.15) ? off = n0 >= 40 ? -12 : 12;
+        PITCH[s * STEPMAX + i] = off;
+      );
+      i += 1;
+    );
+  );
+);
+
 // --------------------------------------------------------------------------
 // Vary: every number nudged a little, from its own stream - the same
 // sound varied with the same number gives the same result. Whole-number
@@ -724,28 +797,39 @@ function vary_sound(s, vseed) local(b, k, t, r)
   );
   b[F_KIND] == K_KICK || b[F_KIND] == K_SNARE || b[F_KIND] == K_HAT || b[F_KIND] == K_HEARD ?
     snd_pitch(s, nudge(b[F_F0], 1 / 12));
+  // (1.1) the FM index and the filter, drawn after everything above
+  b[F_FMI] > 0 ? ( b[F_FMI] = min(20, nudge(b[F_FMI], 0.4)); b[F_FMD] = nudge(b[F_FMD], 0.4); );
+  b[F_LPF] > 0 ? ( b[F_LPF] = clamp(nudge(b[F_LPF], 0.5), 20, 20000); b[F_LPE] = clamp(b[F_LPE] + rnd_in(-0.5, 0.5), 0, 8); );
   b[F_SRC] = SRC_EDITED;
   snd_tidy(s);
 );
 
 // --------------------------------------------------------------------------
 // The history: every step keeps all four sounds, the pattern and the
-// loop's settings, whole (a snapshot is 1604 numbers).
+// loop's settings, whole: sounds, steps, notes, the mixer, swing (2205 numbers).
 
 function snap_save(dst)
 (
   memcpy(dst, SND, SNDN * SNDW);
   memcpy(dst + 1024, PAT, SNDN * STEPMAX);
-  memcpy(dst + 1536, MUTE, SNDN);
-  dst[1600] = steps; dst[1601] = loop_key; dst[1602] = loop_seed; dst[1603] = heard_bpm;
+  memcpy(dst + 1536, PITCH, SNDN * STEPMAX);
+  memcpy(dst + 2048, MUTE, SNDN);
+  memcpy(dst + 2064, LVOL, SNDN);
+  memcpy(dst + 2080, LPAN, SNDN);
+  memcpy(dst + 2096, LWID, SNDN);
+  dst[2200] = steps; dst[2201] = loop_key; dst[2202] = loop_seed; dst[2203] = heard_bpm; dst[2204] = swing;
 );
 
 function snap_load(src) local(s)
 (
   memcpy(SND, src, SNDN * SNDW);
   memcpy(PAT, src + 1024, SNDN * STEPMAX);
-  memcpy(MUTE, src + 1536, SNDN);
-  steps = src[1600]; loop_key = src[1601]; loop_seed = src[1602]; heard_bpm = src[1603];
+  memcpy(PITCH, src + 1536, SNDN * STEPMAX);
+  memcpy(MUTE, src + 2048, SNDN);
+  memcpy(LVOL, src + 2064, SNDN);
+  memcpy(LPAN, src + 2080, SNDN);
+  memcpy(LWID, src + 2096, SNDN);
+  steps = src[2200]; loop_key = src[2201]; loop_seed = src[2202]; heard_bpm = src[2203]; swing = src[2204];
   s = 0; while (s < SNDN) ( snd_tidy(s); s += 1; );
   eq_changed = 1;
 );
@@ -784,7 +868,10 @@ function hist_redo() ( can_redo() ? ( hist_cur += 1; snap_load(hist_slot(hist_cu
 
 // The tonal part at time t (seconds), the pitch times fmul. Sines above
 // 0.49 of the sample rate are left out, as the voices leave them out.
-function eq_tonal(s, t, fmul, sr) local(b, f0, gd, gt, e, P, fi, k, tt, y, a)
+// A two-pole low-pass's gain at x times its cutoff, resonance q.
+function lp_gain(x, q) ( 1 / sqrt(sqr(1 - x * x) + sqr(x / q)); );
+
+function eq_tonal(s, t, fmul, sr) local(b, f0, gd, gt, e, P, fi, k, tt, y, a, beta, mr, bt, fc, lp)
 (
   b = sndb(s);
   f0 = b[F_F0] * fmul;
@@ -792,13 +879,21 @@ function eq_tonal(s, t, fmul, sr) local(b, f0, gd, gt, e, P, fi, k, tt, y, a)
   e = exp(-t / gt);
   P = f0 * (t + gd * gt * (1 - e));
   fi = f0 * (1 + gd * e);
+  beta = b[F_FMI] > 0 ? b[F_FMI] * exp(-t / b[F_FMD]) : 0;
+  mr = b[F_FMR];
+  lp = b[F_LPF] > 0;
+  fc = lp ? b[F_LPF] * 2 ^ (b[F_LPE] * exp(-t / b[F_LPD])) : 0;
   y = 0;
   k = 0;
   while (k < TERMS) (
     tt = term(s, k);
     a = tt[T_AMP];
     a > 0 && tt[T_RATIO] * fi < 0.49 * sr ? (
-      y += a * (tt[T_ATT] > 0 ? min(1, t / tt[T_ATT]) : 1) * exp(-t / tt[T_DEC]) * sin(2 * $pi * tt[T_RATIO] * P);
+      // the index, held where its sidebands would pass half the sample rate
+      bt = min(beta, max(0, (0.49 * sr / fi - tt[T_RATIO]) / mr - 1));
+      y += a * (tt[T_ATT] > 0 ? min(1, t / tt[T_ATT]) : 1) * exp(-t / tt[T_DEC])
+             * (lp ? lp_gain(tt[T_RATIO] * fi / fc, b[F_LPQ]) : 1)
+             * sin(2 * $pi * tt[T_RATIO] * P + bt * sin(2 * $pi * mr * P));
     );
     k += 1;
   );
@@ -836,20 +931,27 @@ function noise_coefs(ctr, wid, sr) local(fl, fh, wl, wh, i, ic1, ic2, v1, v2, v3
 // pitch times fmul, its noise from seed nseed. Fades out over 5 ms from
 // cut (a sample index; n or more for none) - a loop's next hit of the
 // same sound stops this one, as a drum machine's does.
-function snd_render_add(s, dst, n, vel, fmul, nseed, sr, cut) local(b, i, t, y, g, k, c, ic1, ic2, v1, v2, v3, nz, w, ne, na, nd, gain, fade, st, fl)
+// Stereo when dstr is not 0: dst and dstr step by stride (2 for
+// interleaved), the left times gl and the right times gr, and the right's
+// noise wid of the way to a noise of its own (as wide as the lane is).
+function snd_render_core(s, dst, dstr, stride, n, vel, fmul, nseed, sr, cut, gl, gr, wid)
+  local(b, i, t, y, yn, yr, g, k, c, ic1, ic2, jc1, jc2, v1, v2, v3, w, ne, na, nd, gain, fade, st, st2, fl, cw, sw, lpn)
 (
   b = sndb(s);
   noise_coefs(b[F_NCTR], b[F_NWID], sr);
   g = nz_g; k = nz_k; c = nz_comp;
-  ic1 = ic2 = 0;
+  ic1 = ic2 = jc1 = jc2 = 0;
   st = floor(abs(nseed)) * 7919 + 1;
+  st2 = floor(abs(nseed)) * 7919 + 104729;
   na = b[F_NATT]; nd = b[F_NDEC];
   gain = vel * b[F_GAIN];
   fl = max(1, floor(0.005 * sr));
+  cw = 1 - wid; sw = sqrt(max(0, 1 - cw * cw));
   i = 0;
   while (i < n) (
     t = i / sr;
     y = eq_tonal(s, t, fmul, sr);
+    yn = 0; yr = 0;
     b[F_NOISE] > 0 ? (
       st = st * 16807; st = st - floor(st / 2147483647) * 2147483647;
       w = 2 * (st / 2147483647) - 1;
@@ -858,13 +960,39 @@ function snd_render_add(s, dst, n, vel, fmul, nseed, sr, cut) local(b, i, t, y, 
       v2 = ic2 + g * v1;
       ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
       ne = (na > 0 ? min(1, t / na) : 1) * exp(-t / nd);
-      y += b[F_NOISE] * ne * c * k * v1;
+      // the low-pass, at the noise's centre
+      lpn = b[F_LPF] > 0 ? lp_gain(b[F_NCTR] / (b[F_LPF] * 2 ^ (b[F_LPE] * exp(-t / b[F_LPD]))), b[F_LPQ]) : 1;
+      yn = b[F_NOISE] * ne * lpn * c * k * v1;
+      dstr && wid > 0 ? (
+        st2 = st2 * 16807; st2 = st2 - floor(st2 / 2147483647) * 2147483647;
+        w = 2 * (st2 / 2147483647) - 1;
+        v3 = w - jc2;
+        v1 = (jc1 + g * v3) / (1 + g * (g + k));
+        v2 = jc2 + g * v1;
+        jc1 = 2 * v1 - jc1; jc2 = 2 * v2 - jc2;
+        yr = cw * yn + sw * b[F_NOISE] * ne * lpn * c * k * v1;
+      ) : yr = yn;
     );
     fade = i < cut ? 1 : max(0, 1 - (i - cut) / fl);
-    dst[i] += gain * y * fade;
+    dstr ? (
+      dst[i * stride] += gain * (y + yn) * fade * gl;
+      dstr[i * stride] += gain * (y + yr) * fade * gr;
+    ) : (
+      dst[i] += gain * (y + yn) * fade;
+    );
     fade <= 0 ? i = n : i += 1;
   );
 );
+
+function snd_render_add(s, dst, n, vel, fmul, nseed, sr, cut)
+(
+  snd_render_core(s, dst, 0, 1, n, vel, fmul, nseed, sr, cut, 1, 1, 0);
+);
+
+// A lane's pan as two gains: the far side turned down, the near side as
+// it is (the middle is both at 1).
+function pan_l(p) ( min(1, 1 - p); );
+function pan_r(p) ( min(1, 1 + p); );
 
 // --------------------------------------------------------------------------
 // The equation, written out (S_EQ..), and each sine in words
@@ -936,6 +1064,18 @@ function eq_text(s) local(b, k, t, line, first, a0)
   line += 1;
   strcpy(S_EQ + line, "φ(t) = 2π ∫ f dt");
   line += 1;
+  b[F_FMI] > 0 ? (
+    sprintf(S_EQ + line, "β(t) = %s·e^(−t/%s) · sin(%s φ)", num3(#e1, b[F_FMI]), num3(#e2, b[F_FMD]), num3(#e3, b[F_FMR]));
+    EQLT[line] = 101;
+    line += 1;
+  );
+  b[F_LPF] > 0 ? (
+    hz_text(#eh3, b[F_LPF]);
+    b[F_LPE] > 0.001 ? sprintf(S_EQ + line, "LP: low-pass at %s × 2^(%s·e^(−t/%s)), Q %s", #eh3, num3(#e1, b[F_LPE]), num3(#e2, b[F_LPD]), num3(#e3, b[F_LPQ]))
+                     : sprintf(S_EQ + line, "LP: low-pass at %s, Q %s", #eh3, num3(#e3, b[F_LPQ]));
+    EQLT[line] = 102;
+    line += 1;
+  );
   first = 1;
   a0 = 0;
   k = 0;
@@ -944,7 +1084,9 @@ function eq_text(s) local(b, k, t, line, first, a0)
     t[T_AMP] > 0 ? (
       a0 == 0 ? a0 = t[T_AMP];
       env_text(#et, t[T_ATT], t[T_DEC]);
-      abs(t[T_RATIO] - 1) < 0.0005 ? strcpy(#er, "sin φ") : sprintf(#er, "sin(%s φ)", num3(#e3, t[T_RATIO]));
+      abs(t[T_RATIO] - 1) < 0.0005 ? strcpy(#er, b[F_FMI] > 0 ? "sin(φ + β)" : "sin φ")
+                                  : sprintf(#er, b[F_FMI] > 0 ? "sin(%s φ + β)" : "sin(%s φ)", num3(#e3, t[T_RATIO]));
+      b[F_LPF] > 0 ? strcat(#er, " · LP");
       sprintf(S_EQ + line, "%s %s · %s · %s", first ? "y(t) =" : "+", num3(#e4, t[T_AMP]), #et, #er);
       EQLT[line] = k;
       // in words
@@ -962,7 +1104,7 @@ function eq_text(s) local(b, k, t, line, first, a0)
   b[F_NOISE] > 0 ? (
     env_text(#et, b[F_NATT], b[F_NDEC]);
     hz_text(#eh, b[F_NCTR]);
-    sprintf(S_EQ + line, "%s %s · %s · noise(%s, %s octaves wide)", first ? "y(t) =" : "+", num3(#e4, b[F_NOISE]), #et, #eh, num3(#e6, b[F_NWID]));
+    sprintf(S_EQ + line, "%s %s · %s · noise(%s, %s octaves wide)%s", first ? "y(t) =" : "+", num3(#e4, b[F_NOISE]), #et, #eh, num3(#e6, b[F_NWID]), b[F_LPF] > 0 ? " · LP" : "");
     EQLT[line] = TERMS;
     rise_words(#ew1, b[F_NATT]);
     fade_words(#ew2, b[F_NDEC]);
@@ -990,6 +1132,8 @@ function gen_loop(seed) local(s, k)
     !KEEP[s] ? (
       k = gen_sound(s, WANT[s], seed, loop_key);
       gen_pattern(s, k, seed, steps);
+      gen_extras(s, k, seed);
+      gen_notes(s, k, seed, loop_key);
       // a lane rests this time (its own stream, so the others don't move)
       stream(seed, 60 + s);
       WANT[s] == K_ANY && !chance(lane_chance(s)) ? pat_clear(s);

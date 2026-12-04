@@ -1,6 +1,6 @@
 desc:Audio Gen
 //author: kallums
-//version: 1.0
+//version: 1.1
 //tags: instrument synthesizer generator drum machine analysis resynthesis
 //about:
 //  # Audio Gen
@@ -21,7 +21,7 @@ in_pin:right input
 out_pin:left output
 out_pin:right output
 
-options:maxmem=8388608
+options:maxmem=16777216
 
 import ag_eq.jsfx-inc
 import ag_voice.jsfx-inc
@@ -55,17 +55,19 @@ voice_block();
 
 @sample
 capture_tick();
-voice_out = voice_tick();
-spl0 += voice_out;
-spl1 += voice_out;
+voice_tick();
+spl0 += vo_l;
+spl1 += vo_r;
 
 @gfx 1100 720
 ui_frame();
 
 @serialize
-// The four equations, the pattern, the loop's settings and the window's
-// choices: only numbers. The audio listened to is not kept.
-ser_version = 1;
+// The sixteen equations, the pattern and each step's note, the mixer,
+// swing, the loop's settings and the window's choices: only numbers. The
+// audio listened to is not kept. Version 2 (1.1) adds the notes, the
+// mixer and swing after everything 1.0 wrote, so a 1.0 project opens.
+ser_version = 2;
 ser_reading = file_avail(0) >= 0;
 file_var(0, ser_version);
 file_var(0, steps);
@@ -79,4 +81,17 @@ file_mem(0, KEEP, SNDN);
 file_mem(0, MUTE, SNDN);
 file_mem(0, SND, SNDN * SNDW);
 file_mem(0, PAT, SNDN * STEPMAX);
+ser_reading && ser_version < 2 ? (
+  // a 1.0 project: every step on its sound's note, the mixer level, straight
+  memset(PITCH, 0, SNDN * STEPMAX);
+  memset(LVOL, 0, SNDN); memset(LPAN, 0, SNDN); memset(LWID, 0, SNDN);
+  swing = 0;
+  ser_k = 0; while (ser_k < SNDN) ( ser_b = SND + ser_k * SNDW; ser_b[F_FMR] = 1; ser_b[F_FMD] = 0.2; ser_b[F_LPQ] = 0.707; ser_b[F_LPD] = 0.1; ser_k += 1; );
+) : (
+  file_var(0, swing);
+  file_mem(0, PITCH, SNDN * STEPMAX);
+  file_mem(0, LVOL, SNDN);
+  file_mem(0, LPAN, SNDN);
+  file_mem(0, LWID, SNDN);
+);
 ser_reading ? ui_loaded();

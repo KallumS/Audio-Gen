@@ -65,7 +65,9 @@ function ui_setup() local(h, k)
   is_mac = h >= 0;
   h >= 0 ? file_close(h);
   strcpy(#cmd, is_mac ? "Cmd" : "Ctrl");
-  k = 0; while (k < SNDN) ( WANT[k] = 0; KEEP[k] = 0; MUTE[k] = 0; k += 1; );
+  k = 0; while (k < SNDN) ( WANT[k] = 0; KEEP[k] = 0; MUTE[k] = 0; LVOL[k] = 0; LPAN[k] = 0; LWID[k] = 0; k += 1; );
+  // the hats, the cymbal and the shaker a little wide to start
+  LWID[2] = LWID[3] = LWID[9] = LWID[10] = 0.4;
   disp_dirty = 1;
 );
 
@@ -95,7 +97,11 @@ function ui_loaded() local(k)
     snd_tidy(k);
     k += 1;
   );
-  k = 0; while (k < SNDN * STEPMAX) ( PAT[k] = clamp(PAT[k], 0, 1); k += 1; );
+  k = 0;
+  while (k < SNDN * STEPMAX) ( PAT[k] = clamp(PAT[k], 0, 1); PITCH[k] = clamp(floor(PITCH[k] + 0.5), -12, 12); k += 1; );
+  k = 0;
+  while (k < SNDN) ( LVOL[k] = clamp(LVOL[k], -36, 12); LPAN[k] = clamp(LPAN[k], -1, 1); LWID[k] = clamp(LWID[k], 0, 1); k += 1; );
+  swing = clamp(swing, 0, 0.75);
   hist_reset("Open");
   sel_line = 0;
   olen = 0;
@@ -308,6 +314,21 @@ function menu_makes() local(k)
   );
 );
 
+// A step's note: a semitone at a time, an octave either way, named.
+function menu_notes() local(k, n0, cur_off)
+(
+  m_begin();
+  n0 = sndb(cur)[F_ROOT];
+  cur_off = PITCH[cur * STEPMAX + note_step];
+  k = 12;
+  while (k >= -12) (
+    note_text(#mn, n0 + k);
+    k != 0 ? sprintf(#mn2, "%s  (%s%d)", #mn, k > 0 ? "+" : "−", abs(k)) : sprintf(#mn2, "%s  (its own)", #mn);
+    m_item(cur_off == k ? "!" : "", #mn2, A_NOTE + k + 12);
+    k -= 1;
+  );
+);
+
 function menu_sound() local(k)
 (
   m_begin();
@@ -364,6 +385,8 @@ A_LINE_UP = 60; A_LINE_DOWN = 61; A_STOP = 62; A_PREV = 63; A_NEXT = 64; A_MAKES
 A_SOUND1 = 100;     // 100..115: choose a sound
 A_KIND = 200;       // 200..216: what Generate makes for the chosen sound
 A_MUTE = 300;       // 300..315
+A_NOTE = 400;       // 400..424: the chosen step's note, -12..+12
+A_ADD_FM = 66; A_ADD_LP = 67;
 
 function changed(name)
 (
@@ -414,6 +437,14 @@ function remove_sine() local(k, j)
     sndb(cur)[F_NOISE] = 0;
     edited(cur);
     changed("Remove Noise");
+  ) : k == 101 ? (
+    sndb(cur)[F_FMI] = 0;
+    edited(cur);
+    changed("Remove FM");
+  ) : k == 102 ? (
+    sndb(cur)[F_LPF] = 0;
+    edited(cur);
+    changed("Remove Filter");
   );
 );
 
@@ -428,11 +459,11 @@ function insert(loop) local(track, n, L, sd)
   ) : loop ? (
     sd = 15 / tempo * srate;
     L = floor(steps * sd + 0.5);
-    2 * L > RENMAX ? (
+    4 * L > RENMAX ? (
       say("The loop is too long to insert at this tempo. Choose 16 steps or a faster tempo.", 1);
     ) : (
-      render_loop(REN, 2 * L, srate, 0, tempo, 2, -1);
-      export_buffer_to_project(REN + L, L, 1, srate, track);
+      render_loop_st(REN, 2 * L, srate, 0, tempo, 2);
+      export_buffer_to_project(REN + 2 * L, L, 2, srate, track);
       sprintf(#t, "Inserted the loop on this track: %d steps at %.1f BPM, %.2f seconds. It loops without a gap.", steps, tempo, L / srate);
       say(#t, 0);
     );
@@ -464,8 +495,10 @@ function do_listen(name) local(n, sc)
     n == 1 ? (
       sprintf(#t, "Heard “%s” as one sound: its equation is on the right. It matches the original %d%%. Play Original to compare.", name, floor(sc * 100 + 0.5));
     ) : (
-      sprintf(#t, "Heard “%s” as %d sounds on %d steps, at %.1f BPM: their equations match the original %d%%. Play Original to compare; the loop plays at the project’s tempo.",
-              name, n, steps, heard_bpm, floor(sc * 100 + 0.5));
+      sprintf(#t, "Heard “%s” as %d sounds on %d steps, at %.1f BPM", name, n, steps, heard_bpm);
+      swing > 0 ? ( sprintf(#t2, ", swung %d%%", floor(swing * 100 + 0.5)); strcat(#t, #t2); );
+      sprintf(#t2, ": their equations match the original %d%%. Play Original to compare; the loop plays at the project’s tempo.", floor(sc * 100 + 0.5));
+      strcat(#t, #t2);
     );
     say(#t, 0);
   );
@@ -483,6 +516,8 @@ function do_action(a) local(k, sd)
   a == A_GEN_SOUND ? (
     k = gen_sound(cur, WANT[cur], pick_seed(), loop_key);
     gen_pattern(cur, k, sndb(cur)[F_SEED], steps);
+    gen_extras(cur, k, sndb(cur)[F_SEED]);
+    gen_notes(cur, k, sndb(cur)[F_SEED], loop_key);
     changed("Generate Sound");
   ) :
   a == A_VARY ? (
@@ -498,7 +533,7 @@ function do_action(a) local(k, sd)
   a == A_INSERT_SOUND ? insert(0) :
   a == A_CAPTURE ? (
     cap_state = 1; cap_pos = 0;
-    say("Ready to capture. Play the project: what plays through this track is heard here until you stop, then turned into equations.", 0);
+    say("Ready to capture. Play the project: what plays through this track is heard here until you stop (87 seconds at most at 48 kHz), then turned into equations.", 0);
   ) :
   a == A_CAPTURE_CANCEL ? ( cap_state = 0; msg_on = 0; ) :
   a == A_UNDO ? ( hist_undo() ? ( disp_dirty = 1; sel_line = 0; ); ) :
@@ -523,6 +558,20 @@ function do_action(a) local(k, sd)
   a == A_TEXT_SMALLER ? ui_text = ui_text > 1.5 ? 1.5 : ui_text > 1.25 ? 1.25 : 1 :
   a >= A_SOUND1 && a < A_SOUND1 + SNDN ? ( cur = a - A_SOUND1; sel_line = 0; disp_dirty = 1; ) :
   a >= A_KIND && a <= A_KIND + K_LAST ? ( WANT[cur] = a - A_KIND; ) :
+  a >= A_NOTE && a <= A_NOTE + 24 ? (
+    PITCH[cur * STEPMAX + note_step] = a - A_NOTE - 12;
+    note_text(#t2, sndb(cur)[F_ROOT] + a - A_NOTE - 12);
+    sprintf(#t, "Note %s", #t2);
+    changed(#t);
+  ) :
+  a == A_ADD_FM ? (
+    sndb(cur)[F_FMI] = 2; sndb(cur)[F_FMR] = 1; sndb(cur)[F_FMD] = 0.3;
+    edited(cur); changed("Add FM");
+  ) :
+  a == A_ADD_LP ? (
+    sndb(cur)[F_LPF] = 1000; sndb(cur)[F_LPQ] = 1.5; sndb(cur)[F_LPE] = 2; sndb(cur)[F_LPD] = 0.2;
+    edited(cur); changed("Add Filter");
+  ) :
   a >= A_MUTE && a < A_MUTE + SNDN ? ( MUTE[a - A_MUTE] = !MUTE[a - A_MUTE]; changed(MUTE[a - A_MUTE] ? "Mute" : "Unmute"); ) :
   a == A_PREV ? do_action(A_SOUND1 + (cur + SNDN - 1) % SNDN) :
   a == A_NEXT ? do_action(A_SOUND1 + (cur + 1) % SNDN) :
@@ -678,13 +727,62 @@ function lane(s, x, y, w, lw) local(i, cw, ch, cx, id, v, over, b, mw, sx)
   );
 );
 
-function pattern(x, y, w, bottom) local(s, yy, lw, k, rows)
+// The chosen lane's notes: each step's note against the sound's own, a
+// short yellow line high or low in its cell (and the number where it
+// fits). Click a step for a menu of notes; the wheel moves it a semitone.
+function notes_row(x, y, w, lw) local(i, cw, ch, cx, id, v, over, sx, off, ly)
+(
+  ch = px(28);
+  sprintf(#nr, "Notes, %d", cur + 1);
+  fits(y, ch) ? ( gfx_x = x; gfx_y = y; hexset(C_DIM); gfx_drawstr(#nr, 4, x + lw, y + ch); );
+  sx = x + lw + px(4) + bw("M") + px(8);
+  cw = (w - (sx - x)) / steps;
+  i = 0;
+  while (i < steps && fits(y, ch)) (
+    cx = sx + i * cw;
+    id = 1600 + i;
+    v = PAT[cur * STEPMAX + i];
+    off = PITCH[cur * STEPMAX + i];
+    over = hot(id, cx, y, cw - px(2), ch);
+    over ? hover_now = id;
+    (over && mpress) || key_act == id ? (
+      ui_active = id; note_step = i;
+      menu_notes();
+      note_a = m_show(cx, y + ch);
+      note_a > 0 ? do_action(note_a);
+      off = PITCH[cur * STEPMAX + i];
+    );
+    over && mouse_wheel != 0 ? (
+      PITCH[cur * STEPMAX + i] = clamp(off + (mouse_wheel > 0 ? 1 : -1), -12, 12);
+      off = PITCH[cur * STEPMAX + i];
+      note_text(#t2, sndb(cur)[F_ROOT] + off); sprintf(#t, "Note %s", #t2); changed(#t);
+      mouse_wheel = 0;
+    );
+    hexset(i % 4 == 0 ? C_MENU : C_SUNKEN); gfx_rect(cx, y, cw - px(2), ch);
+    hexset(over ? C_CONTROL_HOVER : C_THUMB); gfx_rect(cx, y, cw - px(2), ch, 0);
+    v > 0 ? (
+      ly = y + ch / 2 - off / 12 * (ch / 2 - px(3));
+      hexset(MUTE[cur] ? C_DISABLED : C_ACCENT); gfx_rect(cx + px(2), ly - 1, cw - px(6), max(2, px(2)));
+      sprintf(#nt, off > 0 ? "+%d" : off < 0 ? "−%d" : "", abs(off));
+      off != 0 && tw(#nt) <= cw - px(6) ? (
+        gfx_x = cx; gfx_y = off > 0 ? y + ch / 2 : y; hexset(C_TEXT);
+        gfx_drawstr(#nt, 1, cx + cw - px(2), y + ch / 2);
+      );
+    );
+    ui_focus == id && nav_on ? focus_ring(cx, y, cw - px(2), ch);
+    tip_for(id, "This step’s note, for the chosen lane: click for a menu of notes, or use the scroll wheel a semitone at a time.");
+    ctl_add(id, cx, y, cw - px(2), ch, 7);
+    i += 1;
+  );
+);
+
+function pattern(x, y, w, bottom) local(s, yy, lw, k, rows, t, nt)
 (
   clip_t = y; clip_b = bottom;
   lw = 0; k = 0;
   while (k <= K_HEARD) ( lw = max(lw, tw(S_KIND + k)); k += 1; );
-  lw += tw("16  ") + px(24);
-  rows = SNDN * (px(28) + px(4));
+  lw = max(lw + tw("16  "), tw("Notes, 16")) + px(24);
+  rows = (SNDN + 1) * (px(28) + px(4)) + px(8) + gfx_texth + px(4) + px(28) + px(12);
   pat_scroll = clamp(pat_scroll, 0, max(0, rows - (bottom - y)));
   yy = y - pat_scroll;
   s = 0;
@@ -693,6 +791,13 @@ function pattern(x, y, w, bottom) local(s, yy, lw, k, rows)
     yy += px(28) + px(4);
     s += 1;
   );
+  notes_row(x, yy, w, lw);
+  yy += px(28) + px(12);
+  // swing: every second sixteenth late, up to three quarters of a step
+  t = swing / 0.75;
+  sprintf(#sv, swing > 0 ? "%d%% of a step late" : "Straight", floor(swing * 100 + 0.5));
+  nt = ui_slider(983, "Swing", x, yy, min(w, px(360)), t, #sv, "Plays every second sixteenth late, as a drummer swings: up to three quarters of a step.");
+  nt != t ? ( swing = floor(nt * 0.75 * 100 + 0.5) / 100; sl_pending = 1; strcpy(#slname, "Swing"); );
   inside(x, y, w, bottom - y) && mouse_wheel != 0 ? ( pat_scroll -= mouse_wheel / 120 * px(40); mouse_wheel = 0; );
   min(rows, bottom - y);
 );
@@ -722,6 +827,9 @@ function part_slider(id, label, x, y, w, addr, lo, hi, islog, holds, kind, tip) 
   kind == 3 ? hz_text(#pv, v) :
   kind == 4 ? sprintf(#pv, "%.1f octaves", v) :
   kind == 5 ? ( hz_text(#pv, v); note_text(#pv2, hz_note(v)); strcat(#pv, " · "); strcat(#pv, #pv2); ) :
+  kind == 7 ? sprintf(#pv, "%+.1f dB", v) :
+  kind == 8 ? ( abs(v) < 0.005 ? strcpy(#pv, "Centre") : sprintf(#pv, v < 0 ? "%d%% left" : "%d%% right", floor(abs(v) * 100 + 0.5)); ) :
+  kind == 9 ? sprintf(#pv, "%d%%", floor(v * 100 + 0.5)) :
   sprintf(#pv, "%.2f", v);
   nt = ui_slider(id, label, x, y, w, t, #pv, tip);
   nt != t ? (
@@ -729,8 +837,8 @@ function part_slider(id, label, x, y, w, addr, lo, hi, islog, holds, kind, tip) 
     holds && nt >= 0.99 ? v = 30;
     addr[0] = v;
     kind == 5 ? snd_pitch(cur, v);
-    edited(cur);
-    disp_dirty = 1;
+    kind < 7 ? ( edited(cur); disp_dirty = 1; );
+    kind == 8 && abs(v) < 0.03 ? addr[0] = 0;
     // one step of the history when the change ends, named for what moved
     sl_pending = 1;
     strcpy(#slname, label);
@@ -758,6 +866,9 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
   button(170, "Keep", flow_next(bw("Keep")), flow_y, bw("Keep"), KEEP[cur], 1, "Generate leaves this sound as it is and makes the others new. K does the same.") ? do_action(A_KEEP);
   flow_done(last_w);
   yy = flow_y + px(28) + px(12);
+  yy = part_slider(980, "Lane volume", x, yy, w, LVOL + cur, -36, 12, 0, 0, 7, "How loud this lane plays in the loop, from MIDI and in Insert Loop.");
+  yy = part_slider(981, "Pan", x, yy, w, LPAN + cur, -1, 1, 0, 0, 8, "Where this lane sits, left to right.");
+  yy = part_slider(982, "Width", x, yy, w, LWID + cur, 0, 1, 0, 0, 9, "How wide its noise is: at 0 the same in both speakers, at 100% a noise of its own in each.");
   fits(yy, gfx_texth) ? text_at("Its equation", x, yy, C_DIM);
   yy += gfx_texth + px(6);
   k = 0;
@@ -775,7 +886,10 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
       wrap_text(S_EQ + k, x + px(10), yy + (h - th) / 2, w - px(16), C_TEXT, 1);
       ui_focus == id && nav_on ? focus_ring(x, yy, w, h);
       lt = EQLT[k];
-      tip_for(id, lt >= 0 && lt < TERMS ? S_TERMWORDS + lt : lt == TERMS ? S_TERMWORDS + TERMS : "The pitch: how high the sound is, and how far and fast it falls at the start. φ is the phase every sine turns by.");
+      tip_for(id, lt >= 0 && lt < TERMS ? S_TERMWORDS + lt : lt == TERMS ? S_TERMWORDS + TERMS :
+                  lt == 101 ? "FM: every sine’s phase is pushed by β(t), another wave m times the pitch, fading." :
+                  lt == 102 ? "The low-pass filter: each sine turned down by how far above the cutoff it is." :
+                  "The pitch: how high the sound is, and how far and fast it falls at the start. φ is the phase every sine turns by.");
       ctl_add(id, x, yy, w, h, 6);
     );
     yy += h + px(2);
@@ -799,6 +913,17 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
     yy = part_slider(952, "Width", x, yy, w, b + F_NWID, 0.2, 6, 0, 0, 4, "How wide its band is, between where it is half as loud each side.");
     yy = part_slider(953, "Rise", x, yy, w, b + F_NATT, 0.0005, 2, 1, 0, 2, "How long the noise takes to reach its height.");
     yy = part_slider(954, "Fade", x, yy, w, b + F_NDEC, 0.002, 20, 1, 1, 2, "How long the noise lasts: it falls to a third in this time.");
+  ) : lt == 101 ? (
+    h = wrap_text("FM: every sine’s phase is pushed back and forth by another wave, m times the pitch; how far is β, which fades. Bells, electric pianos, growls.", x, yy, w, C_DIM, 1); yy += h + px(10);
+    yy = part_slider(950, "Index", x, yy, w, b + F_FMI, 0, 12, 0, 0, 1, "How far the phase is pushed at the start: 0 is a plain sine, 2 bright, 6 clangorous.");
+    yy = part_slider(951, "Ratio", x, yy, w, b + F_FMR, 0.25, 8, 1, 0, 0, "The pushing wave, times the pitch: whole numbers sound in tune, 1.4 or 3.5 like a bell.");
+    yy = part_slider(952, "Index fade", x, yy, w, b + F_FMD, 0.005, 20, 1, 1, 2, "How fast the brightness dies away. All the way right, it holds.");
+  ) : lt == 102 ? (
+    h = wrap_text("A low-pass filter on every part: what is above its cutoff is turned down, and the cutoff can start higher and sweep down.", x, yy, w, C_DIM, 1); yy += h + px(10);
+    yy = part_slider(950, "Cutoff", x, yy, w, b + F_LPF, 20, 18000, 1, 0, 3, "Where the filter starts turning the sound down, once it has swept.");
+    yy = part_slider(951, "Resonance", x, yy, w, b + F_LPQ, 0.3, 12, 1, 0, 1, "A peak at the cutoff: 0.7 is none, 8 a squelch.");
+    yy = part_slider(952, "Sweep", x, yy, w, b + F_LPE, 0, 6, 0, 0, 4, "How far above the cutoff it starts, in octaves.");
+    yy = part_slider(953, "Sweep time", x, yy, w, b + F_LPD, 0.005, 5, 1, 0, 2, "How fast it sweeps down: two thirds of the way in this time.");
   ) : (
     yy = part_slider(950, "Pitch", x, yy, w, b + F_F0, 20, 8000, 1, 0, 5, "The sound’s pitch: every sine is a multiple of it. MIDI notes play it higher and lower from here.");
     yy = part_slider(951, "Fall", x, yy, w, b + F_GLIDE, 0, 12, 0, 0, 6, "How far the pitch falls at the start: 1 starts an octave up, 3 two octaves up. 0 for none.");
@@ -813,7 +938,15 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
   flow_start(x, yy, x + w);
   button(960, "Add Sine", flow_next(bw("Add Sine")), flow_y, bw("Add Sine"), 0, snd_terms(cur) < TERMS, "Adds another sine to this sound, one overtone above the highest.") ? do_action(A_ADD_SINE);
   flow_done(last_w);
-  lt >= 0 && lt <= TERMS ? (
+  b[F_FMI] <= 0 ? (
+    button(962, "Add FM", flow_next(bw("Add FM")), flow_y, bw("Add FM"), 0, 1, "Pushes every sine’s phase with another wave: the sound of FM bells and electric pianos.") ? do_action(A_ADD_FM);
+    flow_done(last_w);
+  );
+  b[F_LPF] <= 0 ? (
+    button(963, "Add Filter", flow_next(bw("Add Filter")), flow_y, bw("Add Filter"), 0, 1, "Puts a low-pass filter on this sound, sweeping down from above its cutoff.") ? do_action(A_ADD_LP);
+    flow_done(last_w);
+  );
+  (lt >= 0 && lt <= TERMS) || lt == 101 || lt == 102 ? (
     button(961, "Remove", flow_next(bw("Remove")), flow_y, bw("Remove"), 0, 1, "Takes the chosen part out of the equation.") ? do_action(A_REMOVE_SINE);
     flow_done(last_w);
   );
@@ -967,7 +1100,7 @@ function import_file(path) local(h, nch, sr, avail, frames, total, i, n, got, j,
     ) : (
       avail = file_avail(h);
       total = floor(avail / nch);
-      frames = min(total, ORIGMAX, floor(20 * sr));
+      frames = min(total, ORIGMAX);
       i = 0;
       while (i < frames) (
         n = min(floor(16384 / nch), frames - i);
@@ -977,6 +1110,8 @@ function import_file(path) local(h, nch, sr, avail, frames, total, i, n, got, j,
           s = 0; k = 0;
           while (k < nch) ( s += TMP[j * nch + k]; k += 1; );
           ORIG[i + j] = s / nch;
+          // its side: where its sounds sit, left or right
+          SIDE[i + j] = nch >= 2 ? 0.5 * (TMP[j * nch] - TMP[j * nch + 1]) : 0;
           j += 1;
         );
         got < n * nch ? ( frames = i + floor(got / nch); n = frames - i; );
@@ -989,7 +1124,10 @@ function import_file(path) local(h, nch, sr, avail, frames, total, i, n, got, j,
         olen = 0;
         sprintf(#t, "“%s” is too short to hear. Drop a sound at least a twentieth of a second long.", #fname);
         say(#t, 1);
-      ) : do_listen(#fname);
+      ) : (
+        do_listen(#fname);
+        total > ORIGMAX ? ( sprintf(#t2, " Only its first %d seconds were heard.", floor(ORIGMAX / sr)); strcat(#msg, #t2); );
+      );
     );
   );
 );
@@ -999,7 +1137,7 @@ function capture_finish()
   cap_state == 3 ? (
     cap_state = 0;
     cap_pos > 0.05 * srate ? (
-      olen = min(cap_pos, floor(20 * srate)); orate = srate;
+      olen = cap_pos; orate = srate;
       do_listen("the track");
     ) : say("Nothing was captured. Choose Capture from Track again, then play the project.", 1);
   );

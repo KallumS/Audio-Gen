@@ -154,7 +154,8 @@ g.frame()
 C.ok(not any(t["text"].startswith("Every sound here") for t in g.texts), "Dismiss hides it")
 hig(fx, "No message")
 C.eq(sum(1 for c in controls(vm) if 100 <= c["id"] < 116), 16, "Sixteen lanes, each with its name")
-C.eq(sum(1 for c in controls(vm) if c["kind"] == 7), 16 * 16, "...and sixteen steps each")
+C.eq(sum(1 for c in controls(vm) if 1000 <= c["id"] < 1600 and c["kind"] == 7), 16 * 16, "...and sixteen steps each")
+C.eq(sum(1 for c in controls(vm) if 1600 <= c["id"] < 1632), 16, "...and a row of the chosen lane's notes")
 
 for lane, line, what in ((1, 0, "the pitch"), (0, 2, "a sine"), (2, 4, "the noise")):
     press(g, vm, 100 + lane)
@@ -203,9 +204,9 @@ g.frame()
 hig(fx, "Retina-size window at 200%")
 
 # --------------------------------------------------------------------------
-# The lanes and their steps
+# The lanes and their steps (a tall window: the chosen sound's panel whole)
 
-fx, vm, g = fresh()
+fx, vm, g = fresh(1100, 1080)
 g.click("Dismiss")
 press(g, vm, 104)
 C.eq(vm["cur"], 4, "Clicking a lane's name chooses it")
@@ -355,7 +356,7 @@ fx.exports = []
 press(g, vm, 605)
 C.eq(len(fx.exports), 1, "Insert Loop puts an item on the project")
 e = fx.exports[0]
-C.eq((e["track"], e["nch"]), (3, 1), "...on this FX's track, mono")
+C.eq((e["track"], e["nch"]), (3, 2), "...on this FX's track, in stereo")
 C.eq(e["n"], round(16 * 15 / vm["tempo"] * vm["srate"]), "...one bar at the project's tempo")
 y = e["data"]
 C.ok(max(abs(v) for v in y) > 0.05, "...and it sounds")
