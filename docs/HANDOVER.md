@@ -13,7 +13,9 @@ dropped on the window is turned into the equations that come closest. I'm
 a musician, not a programmer, so please explain everything in musical
 terms, with numbers you've measured.
 
-Where we are: **version 1.0**, published in `index.xml` (on the branch
+Where we are: **version 1.1** (each step's note, swing, a mixer per lane
+and stereo, FM and a filter in the equation, longer listening), published
+in `index.xml` (on the branch
 `ccr-3c3b2cc7-zvotkt` until I merge it). It follows the house style of my
 Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
 outside REAPER but has **not been run in REAPER yet** - if I report what

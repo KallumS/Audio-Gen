@@ -20,6 +20,7 @@ on any colour that is not listed in it.
 | The chosen lane's name, a muted lane's M, Keep when on | `#FFF200` with an ink bar | "on" |
 | A step | `#1A1D23`, every fourth (a beat) `#2A2F37`; edge `#6D7581`, `#C0C6CF` under the pointer | |
 | The step the loop is on | `#F2F4F7` outline | "where you are", not "on" |
+| A step's note (1.1) | a short `#FFF200` line, high or low in its step; its number `#DDE1E7` | the sound being made |
 | The wave's ground | `#111419`, its lines `#1E2228`, its middle and frame `#3A404A` | the roll's |
 | The chosen line of the equation | `#2A2F37` with a `#F2F4F7` mark; under the pointer `#1B1F25` | |
 | The menu bar | `#1B1F25`, an item under the pointer `#3A404A` | |

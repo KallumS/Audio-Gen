@@ -40,8 +40,10 @@ def shot(name, setup, w=1100, h=720, scale=2, files=None, srate=48000.0):
 def generated(fx, vm, g):
     g.click("Dismiss")
     call(fx, "gen_loop", 2718)
-    vm["cur"] = 1
+    vm["cur"] = 12
     vm["sel_line"] = 3
+    vm["swing"] = 0.25
+    vm.mem[int(vm["LPAN"]) + 12] = -0.2
     vm["disp_dirty"] = 1
     g.frame(mouse=(0, 0), cap=0)
     g.frame(mouse=(0, 0), cap=0)

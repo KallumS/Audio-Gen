@@ -1150,7 +1150,7 @@ function guess_kind(s) local(b, k, amax, t)
   b = sndb(s);
   amax = 0; k = 0;
   while (k < TERMS) ( t = term(s, k); amax = max(amax, t[T_AMP]); k += 1; );
-  b[F_NOISE] > 0.5 * amax && b[F_NCTR] > 5000 ? (b[F_NDEC] > 0.6 ? K_CYMBAL : b[F_NDEC] > 0.15 ? K_OPENHAT : b[F_NATT] > 0.004 ? K_SHAKER : K_HAT) :
+  b[F_NOISE] > 0.5 * amax && b[F_NCTR] > 5000 ? (b[F_NDEC] > 0.6 ? K_CYMBAL : b[F_NDEC] > 0.15 ? K_OPENHAT : b[F_NATT] > 0.012 ? K_SHAKER : K_HAT) :
   amax < 0.05 && b[F_NOISE] > 0 && b[F_NCTR] < 2500 ? K_CLAP :
   b[F_GLIDE] >= 1.5 && b[F_F0] < 120 ? K_KICK :
   b[F_NOISE] > 0.3 * amax && b[F_F0] < 500 ? K_SNARE :

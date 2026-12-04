@@ -348,7 +348,9 @@ function menu_sound() local(k)
   m_item(MUTE[cur] ? "!" : "", "Mute\tM", A_MUTE + cur);
   m_sep();
   m_item(snd_terms(cur) < TERMS ? "" : "#", "Add Sine", A_ADD_SINE);
-  m_item(EQLT[sel_line] >= 0 && EQLT[sel_line] <= TERMS ? "" : "#", "Remove Selected Part", A_REMOVE_SINE);
+  m_item(sndb(cur)[F_FMI] > 0 ? "#" : "", "Add FM", A_ADD_FM);
+  m_item(sndb(cur)[F_LPF] > 0 ? "#" : "", "Add Filter", A_ADD_LP);
+  m_item((EQLT[sel_line] >= 0 && EQLT[sel_line] <= TERMS) || EQLT[sel_line] == 101 || EQLT[sel_line] == 102 ? "" : "#", "Remove Selected Part", A_REMOVE_SINE);
   m_item("", "Clear This Sound’s Steps", A_CLEAR_STEPS);
 );
 

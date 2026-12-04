@@ -417,6 +417,146 @@ C.ok(any(t["text"].startswith("Heard “the track”") for t in g.texts), "When 
 C.near(snd(fx, 0)["f0"], 220, 3, "...and its equation found (220 Hz)")
 
 # --------------------------------------------------------------------------
+# 1.1: notes, swing, the lane mixer, FM and the filter, stereo
+
+fx, vm, g = fresh(1100, 1080)
+g.click("Dismiss")
+set_snd(fx, 13, f0=220, terms=[(1, 0.8, 0.002, 0.4), (2, 0.3, 0.002, 0.2)])
+C.set_pattern(fx, 13, {0: 1, 4: 1, 8: 1, 12: 1})
+call(fx, "hist_push", '"Set"')
+press(g, vm, 113)
+g.frame()
+C.ok(g.has("Notes, 14"), "The chosen lane's notes are under the lanes")
+g.menu_answer = pick("C4  (+3)")
+press(g, vm, 1604)
+g.menu_answer = None
+C.ok(g.menus and "A3  (its own)" in g.menus[-1][0], "A step's menu names every note an octave either way, its own marked")
+C.eq(C.notes(fx, 13)[4], 3, "Choosing C4 puts step 5 three semitones up")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), "Note C4", "...one step of the history, named for the note")
+c = ctl(vm, 1608)
+g.frame(mouse=(c["x"] + c["w"] / 2, c["y"] + c["h"] / 2), wheel=120)
+g.frame(mouse=(c["x"] + c["w"] / 2, c["y"] + c["h"] / 2), wheel=120)
+C.eq(C.notes(fx, 13)[8], 2, "The scroll wheel over a step moves its note a semitone at a time")
+g.frame(mouse=(0, 0))
+hig(fx, "Notes on the lane")
+g.frame(keys=[26], cap=CMD)
+g.frame(cap=0)
+C.eq(C.notes(fx, 13)[8], 1, "Undo takes a semitone back")
+# swing
+c = ctl(vm, 983)
+g.drag((c["x"] + 2, c["y"] + c["h"] / 2), (c["x"] + c["w"] * 0.66, c["y"] + c["h"] / 2))
+g.frame()
+C.near(vm["swing"], 0.5, 0.03, "The Swing slider sets how late the second sixteenths are (half a step here)")
+C.ok(any(t["text"].endswith("% of a step late") for t in g.texts), "...and says so")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), "Change Swing", "...one step of the history")
+hig(fx, "Swung")
+# the lane mixer
+c = ctl(vm, 981)
+g.click((c["x"] + c["w"] * 0.2, c["y"] + c["h"] / 2))
+g.frame()
+C.near(vm.mem[int(vm["LPAN"]) + 13], -0.6, 0.03, "Pan: the lane moves left")
+C.ok(any(t["text"].endswith("% left") for t in g.texts), "...and the slider says how far")
+c = ctl(vm, 981)
+g.click((c["x"] + c["w"] * 0.505, c["y"] + c["h"] / 2))
+C.eq(vm.mem[int(vm["LPAN"]) + 13], 0, "...near the middle it snaps to the centre")
+g.frame()
+C.ok(g.has("Centre"), "...and says Centre")
+c = ctl(vm, 980)
+g.click((c["x"] + c["w"] * 0.5, c["y"] + c["h"] / 2))
+C.near(vm.mem[int(vm["LVOL"]) + 13], -12, 0.5, "Lane volume, -36 to +12 dB")
+C.eq(snd(fx, 13)["src"], 0, "The mixer doesn't mark the sound edited: its equation hasn't changed")
+c = ctl(vm, 982)
+g.click((c["x"] + c["w"] * 0.75, c["y"] + c["h"] / 2))
+C.near(vm.mem[int(vm["LWID"]) + 13], 0.75, 0.03, "Width")
+# FM and the filter
+press(g, vm, 962)
+g.frame()
+C.ok(any(t["text"].startswith("β(t) = 2.00") for t in g.texts), "Add FM: its line in the equation")
+C.ok(snd(fx, 13)["src"] == 2, "...and the sound is edited")
+fm = [i for i in range(int(vm["eq_lines"])) if vm.mem[int(vm["EQLT"]) + i] == 101][0]
+press(g, vm, 900 + fm)
+g.frame()
+C.ok(g.has("Index") and g.has("Ratio") and g.has("Index fade"), "Its line chosen: Index, Ratio and Index fade")
+hig(fx, "FM chosen")
+press(g, vm, 963)
+g.frame()
+lp = [i for i in range(int(vm["eq_lines"])) if vm.mem[int(vm["EQLT"]) + i] == 102][0]
+C.ok(vm.getstr(int(vm["S_EQ"]) + lp).startswith("LP: low-pass at 1.00 kHz"), "Add Filter: its line")
+press(g, vm, 900 + lp)
+g.frame()
+C.ok(g.has("Cutoff") and g.has("Resonance") and g.has("Sweep") and g.has("Sweep time"), "Its line chosen: Cutoff, Resonance, Sweep and Sweep time")
+hig(fx, "The filter chosen")
+c = ctl(vm, 950)
+g.click((c["x"] + c["w"] * call(fx, "lg_t", 400, 20, 18000), c["y"] + c["h"] / 2))
+C.near(vm.mem[int(vm["SND"]) + 13 * 64 + int(vm["F_LPF"])], 400, 20, "The cutoff slider sets the cutoff")
+scroll_to(g, vm, 961)
+press(g, vm, 961)
+C.eq(vm.mem[int(vm["SND"]) + 13 * 64 + int(vm["F_LPF"])], 0, "Remove on the filter's line takes it out")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), "Remove Filter", "...named so")
+g.menu_answer = pick("Add Filter")
+g.click("Sound")
+g.menu_answer = None
+C.ok(vm.mem[int(vm["SND"]) + 13 * 64 + int(vm["F_LPF"])] > 0, "Sound > Add Filter does the same as its button")
+g.menus = []
+g.click("Sound")
+C.ok(any(lab == "Add FM" and grey for _, lab, grey, _ in menu_items(g.menus[-1][0])), "...and Add FM is greyed while the sound has FM")
+for w, h, t in ((800, 600, 1), (640, 480, 2)):
+    vm["ui_text"] = t
+    g.w, g.h = w, h
+    g.frame()
+    hig(fx, f"1.1's controls, {w}x{h} at {int(t * 100)}%")
+g.w, g.h = 1100, 1080
+vm["ui_text"] = 1
+
+# Insert Loop, in stereo: a lane panned hard left is only in the left
+fx, vm, g = fresh(track=2)
+g.click("Dismiss")
+for k in range(16):
+    C.set_pattern(fx, k, {})
+set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.1)])
+C.set_pattern(fx, 0, {0: 1})
+vm.mem[int(vm["LPAN"])] = -1
+fx.exports = []
+press(g, vm, 605)
+e = fx.exports[0]
+L, R = e["data"][0::2], e["data"][1::2]
+C.ok(max(abs(v) for v in L) > 0.5 and max(abs(v) for v in R) == 0, "Insert Loop, in stereo: a lane panned hard left is in the left only")
+vm.mem[int(vm["LPAN"])] = 0
+vm.mem[int(vm["MUTE"])] = 1
+fx.exports = []
+press(g, vm, 605)
+C.ok(max(abs(v) for v in fx.exports[0]["data"]) == 0, "...and a muted lane isn't in it")
+vm.mem[int(vm["MUTE"])] = 0
+vm.mem[int(vm["PITCH"])] = 12
+fx.exports = []
+press(g, vm, 605)
+x = fx.exports[0]["data"][0::2][:2048]
+import numpy as np
+f = np.argmax(np.abs(np.fft.rfft(np.array(x) * np.hanning(len(x))))) * vm["srate"] / len(x)
+C.near(f, 400, 30, "...each step at its note (an octave up here: 400 Hz)")
+
+# a stereo file, and one longer than can be heard
+SR = 16000.0
+def stereo_wav(seconds, sr):
+    data = []
+    for i in range(int(seconds * sr)):
+        t = i / sr
+        k = math.sin(2 * math.pi * 60 * t) * math.exp(-(t % 0.5) / 0.1)
+        h = (((i * 7919) % 2000) / 1000 - 1) * 0.3 * math.exp(-((t - 0.25) % 0.5) / 0.03) if t >= 0.25 else 0
+        data += [k + 0.4 * h, k + h]
+    return dict(nch=2, srate=sr, data=data)
+fx, vm, g = fresh(files={"/music/st.wav": stereo_wav(2.0, SR)}, srate=SR)
+g.frame(drops=["/music/st.wav"])
+side = [vm.mem[int(vm["SIDE"]) + i] for i in range(int(2 * SR))]
+C.ok(max(abs(v) for v in side) > 0.05, "A stereo file keeps its side: where its sounds sit")
+pans = [vm.mem[int(vm["LPAN"]) + s] for s in range(16) if snd(fx, s)["used"]]
+C.ok(any(p > 0.2 for p in pans), f"...and the sound louder on the right is heard right of the middle {pans}")
+fx, vm, g = fresh(files={"/music/long.wav": wav(3.0, SR, lambda t: math.sin(2 * math.pi * 60 * t) * math.exp(-(t % 0.5) / 0.1))}, srate=SR)
+vm["ORIGMAX"] = int(2 * SR)
+g.frame(drops=["/music/long.wav"])
+C.ok(any("Only its first 2 seconds were heard." in t["text"] for t in g.texts) or g.has("Only its first 2 seconds were heard."), "A file longer than can be heard: its opening is, and the message says so")
+
+# --------------------------------------------------------------------------
 # Menus, keys, Tab
 
 fx, vm, g = fresh()

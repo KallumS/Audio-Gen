@@ -19,8 +19,10 @@ changing over time:
 
     f(t) = f0 × (1 + g·e^(−t/G))              the pitch, falling by g over G
     φ(t) = 2π ∫ f dt                          the phase every sine turns by
-    y(t) = Σ  a·min(1, t/A)·e^(−t/D)·sin(r·φ)  up to eight sines
+    y(t) = Σ  a·min(1, t/A)·e^(−t/D)·sin(r·φ + β)  up to eight sines
          + n·min(1, t/An)·e^(−t/Dn)·noise(centre, width)
+    β(t) = I·e^(−t/Dβ)·sin(m·φ)               FM, if the sound has it
+    each part · LP                            a low-pass, if it has one
 
 Each sine has four numbers: **r** (which overtone: 1 is the pitch, 2 an
 octave up, 1.59 a drum skin's second mode), **a** (how loud), **A** (how
@@ -29,6 +31,13 @@ its height in that time). The noise has a centre and a width in octaves. A
 kick is one sine falling fast from five times its pitch; a snare is a
 skin's first modes and a burst of noise; a bell is a church bell's
 partials, each ringing as long as bronze does at its frequency.
+
+Two more parts (1.1) can be added to any sound. **FM** pushes every
+sine's phase back and forth with another wave `m` times the pitch, by an
+amount that fades: Chowning's FM bells and electric pianos. **A filter**
+turns each sine down by a low-pass's gain at its frequency, its cutoff
+sweeping down from octaves above: an acid bass. Both are still part of the
+closed form: the voices and the window work out exactly the same sound.
 
 The window writes each sound's equation out, a line to a part, and says
 every line in words ("Sine 2: 1.59 times the pitch (282 Hz, near C#4), 66%
@@ -60,8 +69,10 @@ has its place in the kit, as a drum machine's pads do:
 Not every lane plays every time - the kick and snare always do, the others
 now and then - so a loop is a groove, not a wall of sixteen sounds. Every
 pitched sound (toms, bass, pluck, keys, bell, pad, zap) is a note of the
-loop's key (its minor pentatonic), never a random pitch. The closed hat
-stops the open one, as on a real machine.
+loop's key (its minor pentatonic), never a random pitch, and a bass, a
+pluck, keys or a bell walks a melody over that key from step to step
+(1.1). A bass may get a sweeping filter, keys or a bell FM. The closed
+hat stops the open one, as on a real machine.
 
 Each sound is calculated from how such a sound is made, not recorded:
 
@@ -108,7 +119,13 @@ Track…** and play the project). Audio Gen:
    line through the log of its level), and the noise that is left, its
    band and fade;
 5. puts each hit on its step, as hard as it was hit - by least squares,
-   so a kick and a hat on the same beat come apart.
+   so a kick and a hat on the same beat come apart;
+6. (1.1) hears each step's note for a pitched sound (a bassline comes back
+   as one sound with its notes), the swing, and where each sound sits,
+   left to right, in a stereo file.
+
+Up to 87 seconds at 48 kHz are listened to (a recording of the same bar
+over and over comes back as that bar).
 
 Then it renders its equations where the hits were and tells you how close
 they come: "Heard “loop.wav” as 3 sounds on 16 steps, at 118.0 BPM: their
@@ -123,7 +140,12 @@ pluck's three harmonics come back to within 0.5% in pitch and 5% in height
 and fade; a kick's 50 Hz and its fall from five times that to within 5% and
 15%; a snare's two skin modes, its noise's centre within a third of an
 octave; three-sound loops at 97, 120 and 140 BPM come back at their tempo
-(within 0.1 BPM), every hit on its step, matching 85% or more.
+(within 0.1 BPM), every hit on its step, matching 85% or more; a six-note
+bassline with every note to the semitone; swing of a third and a half of a
+step within 3%; sounds panned 40% left and 60% right within 8%.
+
+What it can't yet do: a kick and a bass struck together on the same steps
+are heard as one sound.
 
 ## Playing it
 
@@ -142,6 +164,14 @@ octave; three-sound loops at 97, 120 and 140 BPM come back at their tempo
   puts the chosen sound.
 - Click a step to put a hit on it or take it off; Shift-click for a soft
   one. **M** mutes a lane. **16 Steps** or **32 Steps** in the Loop menu.
+- **Notes** (1.1), under the lanes: the chosen lane's note on each step.
+  Click a step for a menu of notes an octave either way, or use the
+  scroll wheel a semitone at a time.
+- **Swing** (1.1), under the notes: every second sixteenth late, up to
+  three quarters of a step.
+- **Lane volume, Pan and Width** (1.1), for the chosen lane, on the right.
+  Width spreads its noise: at 100% each speaker has a noise of its own.
+  Everything plays in stereo, and Insert Loop puts a stereo item.
 
 Keys: G Generate, V Vary, K Keep, M Mute, [ and ] the previous and next
 lane, 1-9 and 0 lanes 1-10, Up and Down the equation's lines, Cmd+Z and
@@ -176,13 +206,13 @@ proved to bite.
 
 The tests run the real effect outside REAPER, in the EEL2 interpreter
 written for Audio Drawer: `tools/test.sh` (Python 3 with numpy and Pillow),
-519 checks.
+667 checks.
 
 ## Status
 
-Version 1.0. It has passed every test outside REAPER, but has not yet been
+Version 1.1. It has passed every test outside REAPER, but has not yet been
 run inside REAPER: if anything doesn't load or behave as described here,
-that is the first thing to fix.
+that is the first thing to fix. Projects saved with 1.0 open in 1.1.
 
 ## Licence
 

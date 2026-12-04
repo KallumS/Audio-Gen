@@ -16,3 +16,9 @@ one that replaced it.
 | [0007](0007-steps-from-the-loops-equation.md) | Steps found by fitting the loop's equation, not by hits alone |
 | [0008](0008-only-what-is-new-since-the-hit.md) | Listening counts only what is new since a hit |
 | [0009](0009-apples-hig-in-a-jsfx-window.md) | Apple's HIG and writing guidelines, as Audio Drawer builds them |
+| [0010](0010-each-step-has-its-note.md) | Each step has its note |
+| [0011](0011-swing.md) | Swing |
+| [0012](0012-the-mixer-and-stereo.md) | A mixer for each lane, and stereo |
+| [0013](0013-listening-to-longer-recordings.md) | Listening to longer recordings |
+| [0014](0014-fm-and-a-filter-in-the-equation.md) | FM and a filter in the equation, still closed form |
+| [0015](0015-listening-1-1.md) | Listening, 1.1: steadier hits, sounds told apart |

@@ -753,21 +753,15 @@ function fit_sound(s, a, len, sr) local(N, hop, nf, j, b, k, top, fref, jstart, 
     );
     C = MAG2;    // running sums of the noise's power
     b = 1; while (b < N / 2) ( C[b] += C[b - 1]; b += 1; );
-    // (1.1) the hump that carries the most, a third of an octave at a time
-    // (another sound's or this one's leftover modes can be denser in a few
-    // bins but carry less); then up to the densest bin near it
-    smax = 0; bmax = 1; w = 0;
+    smax = 0; bmax = 1;
     b = max(2, floor(40 * N / sr));
     while (b < min(N / 2 - 1, 0.45 * N)) (
       lo = max(1, floor(b / 2 ^ (1 / 6))); hi = min(N / 2 - 1, ceil(b * 2 ^ (1 / 6)));
       sm = (C[hi] - C[lo - 1]) / (hi - lo + 1);
       MAG[b] = sm;
-      C[hi] - C[lo - 1] > w ? ( w = C[hi] - C[lo - 1]; bmax = b; );
+      sm > smax ? ( smax = sm; bmax = b; );
       b += 1;
     );
-    while (bmax > max(2, floor(40 * N / sr)) && MAG[bmax - 1] > MAG[bmax]) ( bmax -= 1; );
-    while (bmax < min(N / 2 - 2, 0.45 * N - 1) && MAG[bmax + 1] > MAG[bmax]) ( bmax += 1; );
-    smax = MAG[bmax];
     half = smax / 2;
     blo = bmax; while (blo > max(2, floor(40 * N / sr)) && MAG[blo - 1] >= half) ( blo -= 1; );
     bhi = bmax; while (bhi < min(N / 2 - 2, 0.45 * N - 1) && MAG[bhi + 1] >= half) ( bhi += 1; );
@@ -1202,25 +1196,6 @@ function hit_step(k) local(d, e, o)
   abs(d - e) <= abs(d - o - swing) ? e : o;
 );
 
-// Only hits on the grid (1.1): a loop's hits sit on its steps (swung or
-// not, played by hand within a few milliseconds); a rise more than 30% of
-// a step away from any step is two low notes beating, not a hit.
-function on_grid() local(k, n, d, st, dd)
-(
-  n = 0; k = 0;
-  while (k < hits_n) (
-    st = hit_step(k);
-    d = (HITS[k * 8] - heard_offset) / step_len;
-    dd = abs(d - st - ((st % 2) == 1 ? swing : 0));
-    k == 0 || dd <= 0.3 ? (
-      n != k ? memcpy(HITS + n * 8, HITS + k * 8, 8);
-      n += 1;
-    );
-    k += 1;
-  );
-  hits_n = n;
-);
-
 function fit_cluster(c, sr) local(h, a, nxt, top, k)
 (
   h = rep_hit(c, sr);
@@ -1244,7 +1219,6 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
     find_grid(sr, fallback_bpm);
     heard_offset = HITS[0];
     find_swing(sr);
-    on_grid();
     group_hits(sr);
     // first: each sound from its clearest hit, as it is
     SRCB = ORIG;

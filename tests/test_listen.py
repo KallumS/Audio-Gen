@@ -238,6 +238,7 @@ C.eq(steps_of(0), {0, 7, 8, 10}, "...the kick on all four of its steps")
 rel(snd(fx, 0)["f0"], 52, 0.1, "...at its pitch")
 C.eq(steps_of(1), {4, 12, 15}, "...the snare and its ghost note")
 C.eq([snd(fx, s)["used"] for s in range(4)], [1, 1, 1, 0], "The sounds heard fill the first lanes, no gaps")
+C.eq([int(snd(fx, s)["kind"]) for s in range(3)], [K["KICK"], K["SNARE"], K["HAT"]], "...named a kick, a snare and a hi-hat")
 ms = call(fx, "match_score", SR)
 C.ok(ms >= 0.9, f"...matching the loop 90% or more ({ms:.3f})")
 
