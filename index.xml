@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ReaPack index for Audio Gen.
+
+  Add this repository in REAPER with Extensions > ReaPack > Import repositories,
+  pasting the raw URL of this file on the default branch:
+
+    https://raw.githubusercontent.com/KallumS/Audio-Gen/main/index.xml
+
+  That URL only resolves once this file is on the default branch.
+
+  Each <source> is pinned to a commit rather than a branch, so an installed
+  version is the exact set of files that was tested and cannot change
+  underneath anyone. Publishing a new version means adding a <version> block
+  with a fresh commit hash - never editing an existing one.
+
+  The five files are one package and install into one folder, because the
+  effect imports the other four from beside itself.
+
+  ReaPack keys an installed package by its NAME, so renaming the effect is
+  not an upgrade. Rename sparingly.
+-->
+<index version="1" name="Audio Gen">
+  <category name="Synthesis">
+
+    <reapack name="Audio Gen.jsfx" type="effect" desc="Audio Gen">
+      <version name="1.0" author="kallums" time="2026-12-04T18:00:00Z">
+        <changelog><![CDATA[First release. A generative drum machine made of maths: sixteen lanes of steps, and every sound in them is an equation you can read - a few sine waves that rise, ring and fall in pitch, and a band of noise - written out on the right and said in words. Press Generate for a new loop from a number (the same number is the same loop): a kick, snare, hats, claps, toms, cymbal, shaker, cowbell, bass and pitched sounds, calculated from how each is made (drum skins' modes, a church bell's partials, a glockenspiel's bar, an electric piano's tine, the 808's cowbell), every pitched sound in the loop's key, some lanes resting each time. Keep a lane, choose what Generate makes in it, Vary it, or change any number of its equation with a slider and hear it at once. Drop a drum loop or a sound on the window (or capture it from the track) and Audio Gen finds the equations that come closest, the tempo and every hit's step, and says how close it came; Play Original to compare. Play from MIDI as pads (notes 36-51) or the chosen sound at pitch, with the project, and insert the loop as a seamless audio item. No audio is kept with the project, only the numbers. Needs REAPER 7.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_ui.jsfx-inc</source>
+      </version>
+    </reapack>
+
+  </category>
+</index>
