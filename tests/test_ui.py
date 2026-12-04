@@ -382,6 +382,8 @@ C.ok(any(t["text"].startswith("Heard “beat.wav”") for t in g.texts), "...and
 C.ok(g.has("Play Original"), "Play Original appears, to compare")
 C.eq(vm.getstr(int(call(fx, "undo_name"))), "Listen", "Listening is one step of the history")
 C.ok(snd(fx, 0)["src"] == 1, "The first lane is the sound heard")
+g.frame()
+C.ok(g.has("16  Empty"), "Lanes nothing was heard for say they are empty")
 C.ok(any("match what was heard" in t["text"] for t in g.texts), "The status says how close the equations come")
 hig(fx, "After listening")
 press(g, vm, 604)
