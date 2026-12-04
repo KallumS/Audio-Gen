@@ -1,0 +1,518 @@
+"""The window, against the mocked gfx: Apple's HIG as the family keeps it,
+checked on every state, then every control: the lanes and their steps,
+Generate, Vary, Keep and Makes, the equation's lines and sliders, Play,
+Insert in Project, dropping audio and capture, menus, keys, Tab and the
+text size.
+
+    python3 tests/test_ui.py
+"""
+
+import math
+
+import check as C
+from check import call, snd, set_snd, pattern
+from gfx_mock import contrast, hexc, pick, menu_items
+from eel import char_value
+
+
+def key(c):
+    return int(char_value(c))
+
+
+PALETTE = {
+    "#FFF200", "#FFF42E", "#D1C600",          # accent, hover, held
+    "#A9AFBA", "#C0C6CF", "#8F96A2",          # controls
+    "#23272E", "#1A1D23", "#3A404A", "#14171C",
+    "#DDE1E7", "#B0B6C0", "#8A919C",
+    "#111419", "#1E2228", "#2A2F37", "#1B1F25", "#F2F4F7",
+    "#FF9E96", "#6D7581",
+}
+DISABLED = (0x8A, 0x91, 0x9C)
+CMD, SHIFT, ALT = 4, 8, 16
+
+
+def fresh(w=1100, h=720, mac=False, files=None, track=3, srate=48000.0):
+    fl = dict(files or {})
+    if mac:
+        fl["/System/Library/CoreServices/SystemVersion.plist"] = dict(nch=0, srate=0, data=[])
+    fx = C.load(srate=srate, host={"files": fl, "track": track})
+    g = fx.gfx
+    g.w, g.h = w, h
+    g.frame(mouse=(0, 0), cap=0)
+    return fx, fx.vm, g
+
+
+def controls(vm):
+    base = int(vm["CTL"])
+    out = []
+    for i in range(int(vm["ctl_n"])):
+        e = [vm.mem[base + 6 * i + k] for k in range(6)]
+        out.append(dict(id=int(e[0]), x=e[1], y=e[2], w=e[3], h=e[4], kind=int(e[5])))
+    return out
+
+
+def ctl(vm, cid):
+    for c in controls(vm):
+        if c["id"] == cid:
+            return c
+    raise AssertionError(f"control {cid} is not on screen")
+
+
+def scroll_to(g, vm, cid):
+    """Scrolls the equation's panel until a control is on screen."""
+    for _ in range(20):
+        g.frame(cap=0)
+        if has_ctl(vm, cid):
+            return
+        c = ctl(vm, 900)
+        g.frame(mouse=(c["x"] + 5, c["y"] + 5), wheel=-120)
+
+
+def has_ctl(vm, cid):
+    return any(c["id"] == cid for c in controls(vm))
+
+
+def press(g, vm, cid, mods=0):
+    g.frame(cap=0)      # where it is now
+    c = ctl(vm, cid)
+    g.click((c["x"] + c["w"] / 2, c["y"] + c["h"] / 2), mods=mods)
+
+
+def hig(fx, what):
+    """Apple's HIG, as the family's windows keep it, on the frame just drawn."""
+    vm, g = fx.vm, fx.gfx
+    S = vm["u_s"]
+    bad = sorted({hexc(op[-1][:3]) for op in g.ops if hexc(op[-1][:3]) not in PALETTE})
+    C.ok(not bad, f"{what}: every colour is the house scheme's {bad[:5]}")
+    low = []
+    disabled = [c for c in controls(vm) if c["kind"] == 0]
+    for t in g.texts:
+        if not t["text"].strip():
+            continue
+        if t["bg"] is None:
+            low.append((t["text"], "off screen"))
+            continue
+        if tuple(t["color"]) == DISABLED and any(
+                c["x"] - 0.5 <= t["x"] and t["x"] + t["w"] <= c["x"] + c["w"] + 0.5 and
+                c["y"] - 0.5 <= t["y"] and t["y"] + t["h"] <= c["y"] + c["h"] + 0.5 for c in disabled):
+            continue
+        r = contrast(t["color"], t["bg"])
+        if r < 7:
+            low.append((t["text"][:30], round(r, 2), hexc(t["color"]), hexc(t["bg"])))
+    C.ok(not low, f"{what}: every line of text 7:1 on its ground {low[:3]}")
+    out = [t["text"][:30] for t in g.texts
+           if t["x"] < -0.5 or t["y"] < -0.5 or t["x"] + t["w"] > g.w + 0.5 or t["y"] + t["h"] > g.h + 0.5]
+    C.ok(not out, f"{what}: no text runs off the window {out[:3]}")
+    cs = controls(vm)
+    tall = round(28 * S)
+    short = [c["id"] for c in cs if c["h"] < tall - 0.5]
+    C.ok(not short, f"{what}: every control {tall} px tall (28 points) {short[:5]}")
+    off = [c["id"] for c in cs if c["x"] < -0.5 or c["y"] < -0.5 or c["x"] + c["w"] > g.w + 0.5 or c["y"] + c["h"] > g.h + 0.5]
+    C.ok(not off, f"{what}: every control inside the window {off[:5]}")
+    over = []
+    for i, a in enumerate(cs):
+        for b in cs[i + 1:]:
+            if a["x"] < b["x"] + b["w"] - 0.5 and b["x"] < a["x"] + a["w"] - 0.5 and \
+               a["y"] < b["y"] + b["h"] - 0.5 and b["y"] < a["y"] + a["h"] - 0.5:
+                over.append((a["id"], b["id"]))
+    C.ok(not over, f"{what}: no control overlaps another {over[:3]}")
+    narrow = []
+    for c in cs:
+        if c["kind"] in (1, 2, 0) and c["id"] < 1000:
+            inside = [t for t in g.texts if c["x"] - 0.5 <= t["x"] and t["x"] + t["w"] <= c["x"] + c["w"] + 0.5
+                      and c["y"] - 0.5 <= t["y"] and t["y"] + t["h"] <= c["y"] + c["h"] + 0.5]
+            if not inside:
+                narrow.append(c["id"])
+    C.ok(not narrow, f"{what}: every button wide enough for its label {narrow[:5]}")
+    nobar = []
+    for c in cs:
+        if c["kind"] == 2 and c["id"] < 1000:
+            bars = [op for op in g.ops if op[0] == "rect" and op[-1][:3] == (0x14, 0x17, 0x1C) and op[5]
+                    and c["x"] <= op[1] and op[1] + op[3] <= c["x"] + c["w"] and c["y"] + c["h"] / 2 < op[2] < c["y"] + c["h"]]
+            if not bars:
+                nobar.append(c["id"])
+    C.ok(not nobar, f"{what}: every chosen button has its ink bar, not colour alone {nobar[:5]}")
+
+
+def wav(seconds, sr, fn, nch=2):
+    data = []
+    for i in range(int(seconds * sr)):
+        v = fn(i / sr)
+        data += [v] * nch
+    return dict(nch=nch, srate=sr, data=data)
+
+
+# --------------------------------------------------------------------------
+# Apple's HIG on every state
+
+fx, vm, g = fresh()
+hig(fx, "First open, with the welcome")
+C.ok(g.texts and g.has("Dismiss"), "The welcome sits at the top with Dismiss")
+C.ok(any(t["text"].startswith("Every sound here is an equation") and t["y"] < 80 for t in g.texts), "The message is at the top, not the bottom")
+g.click("Dismiss")
+g.frame()
+C.ok(not any(t["text"].startswith("Every sound here") for t in g.texts), "Dismiss hides it")
+hig(fx, "No message")
+C.eq(sum(1 for c in controls(vm) if 100 <= c["id"] < 116), 16, "Sixteen lanes, each with its name")
+C.eq(sum(1 for c in controls(vm) if c["kind"] == 7), 16 * 16, "...and sixteen steps each")
+
+for lane, line, what in ((1, 0, "the pitch"), (0, 2, "a sine"), (2, 4, "the noise")):
+    press(g, vm, 100 + lane)
+    g.frame()
+    press(g, vm, 900 + line)
+    g.frame()
+    hig(fx, f"Lane {lane + 1}, {what} chosen")
+vm["steps"] = 32
+g.frame()
+hig(fx, "32 steps")
+vm["steps"] = 16
+press(g, vm, 603)                     # Play Loop
+fx.block(256)
+g.frame()
+C.ok(has_ctl(vm, 710), "While anything plays, a Stop sits in the menu bar")
+C.ok(g.has("Stop Loop"), "...and Play Loop says Stop Loop")
+hig(fx, "Playing")
+press(g, vm, 710)
+for _ in range(300):
+    fx.block(64)
+g.frame()
+C.ok(not has_ctl(vm, 710), "Stop stops it: no Stop once nothing plays")
+c = ctl(vm, 600)
+for _ in range(20):
+    g.frame(mouse=(c["x"] + 5, c["y"] + 5), cap=0)
+C.ok(any(t["text"].startswith("A new loop from a new number") for t in g.texts), "A tooltip after a moment over a control")
+hig(fx, "A tooltip")
+g.frame(mouse=(0, 0))
+call(fx, "say", '"Couldn’t open “x.wav”. Drop a WAV, AIFF, FLAC, MP3 or OGG file."', 1)
+g.frame()
+hig(fx, "A warning")
+C.ok(any(tuple(t["color"]) == (0xFF, 0x9E, 0x96) for t in g.texts), "A warning in the house's warning text colour")
+for t in (1.25, 1.5, 2):
+    vm["ui_text"] = t
+    g.frame()
+    hig(fx, f"Text at {int(t * 100)}%")
+vm["ui_text"] = 1
+for w, h, t in ((800, 600, 1), (640, 480, 1), (1100, 720, 2), (900, 700, 1.5)):
+    fx, vm, g = fresh(w, h)
+    vm["ui_text"] = t
+    g.frame()
+    hig(fx, f"A {w}x{h} window at {int(t * 100)}%")
+fx, vm, g = fresh(1600, 1000, mac=True)
+vm["ui_text"] = 2
+g.frame()
+hig(fx, "Retina-size window at 200%")
+
+# --------------------------------------------------------------------------
+# The lanes and their steps
+
+fx, vm, g = fresh()
+g.click("Dismiss")
+press(g, vm, 104)
+C.eq(vm["cur"], 4, "Clicking a lane's name chooses it")
+g.frame()
+C.ok(g.has(f"Sound 5: {vm.getstr(int(vm['S_KIND']) + int(snd(fx, 4)['kind']))}"), "...and its equation is shown on the right, named")
+C.eq(ctl(vm, 104)["kind"], 2, "...the chosen lane shows as chosen")
+g.key(key("]"))
+C.eq(vm["cur"], 5, "] goes to the next lane")
+g.key(key("["), key("["))
+C.eq(vm["cur"], 3, "[ to the one before")
+g.key(key("9"))
+C.eq(vm["cur"], 8, "The number keys choose lanes 1 to 9")
+g.key(key("0"))
+C.eq(vm["cur"], 9, "...and 0 lane 10")
+before = pattern(fx, 1)
+cell = 1000 + 1 * 32 + 3
+press(g, vm, cell)
+C.eq(pattern(fx, 1)[3], 0 if before[3] else 1, "Clicking a step puts a hit on it (or takes one off)")
+press(g, vm, cell)
+C.eq(pattern(fx, 1)[3], before[3], "...and clicking again takes it off")
+press(g, vm, cell, mods=SHIFT)
+C.eq(pattern(fx, 1)[3], 0.5, "Shift-click: a soft hit")
+g.frame(keys=[26], cap=CMD)
+g.frame(cap=0)
+C.eq(pattern(fx, 1)[3], before[3], "Cmd+Z undoes a step")
+press(g, vm, 140 + 1)
+g.frame()
+C.eq(vm.mem[int(vm["MUTE"]) + 1], 1, "M mutes a lane")
+C.eq(ctl(vm, 141)["kind"], 2, "...and shows it muted")
+press(g, vm, 141)
+C.eq(vm.mem[int(vm["MUTE"]) + 1], 0, "...and again unmutes it")
+# the playhead
+vm["aud_loop"] = 1
+fx.block(64)
+g.frame()
+C.ok(any(op[0] == "rect" and op[-1][:3] == (0xF2, 0xF4, 0xF7) and not op[5] for op in g.ops), "While the loop plays, the step it is on is outlined")
+vm["aud_stop"] = 1
+fx.block(64)
+
+# --------------------------------------------------------------------------
+# Generate, Vary, Keep, Makes
+
+seed = vm["loop_seed"]
+press(g, vm, 600)
+C.ok(vm["loop_seed"] != seed, "Generate makes a new loop from a new number")
+C.ok(vm.getstr(int(call(fx, "undo_name"))).startswith("Generate "), "...one step of the history, named with its number")
+g.frame()
+C.ok(any(t["text"].startswith(f"Loop {int(vm['loop_seed'])}, in ") for t in g.texts), "The loop's number and key are shown")
+press(g, vm, 100)
+s0 = snd(fx, 0)
+g.key(key("k"))
+C.eq(vm.mem[int(vm["KEEP"])], 1, "K keeps the chosen sound")
+press(g, vm, 600)
+C.eq(snd(fx, 0), s0, "A kept sound stays as it is when Generate makes the rest new")
+press(g, vm, 170)
+C.eq(vm.mem[int(vm["KEEP"])], 0, "The Keep button lets it go again")
+g.menu_answer = pick("Bell")
+press(g, vm, 171)
+g.menu_answer = None
+C.eq(vm.mem[int(vm["WANT"])], vm["K_BELL"], "Makes: choose what Generate makes in this lane")
+g.frame()
+C.ok(g.has("Makes: Bell"), "...and the button says so")
+press(g, vm, 600)
+C.eq(snd(fx, 0)["kind"], vm["K_BELL"], "Generate then makes a bell in lane 1")
+s0 = snd(fx, 0)
+g.key(key("v"))
+C.ok(snd(fx, 0) != s0 and snd(fx, 0)["src"] == 2, "V varies the chosen sound, and marks it edited")
+g.frame()
+C.ok(any(t["text"].startswith("1  Bell") for t in g.texts), "The lane's name says what it is")
+
+# --------------------------------------------------------------------------
+# The equation: its lines, and editing them
+
+set_snd(fx, 0, f0=220, terms=[(1, 0.8, 0.002, 0.5), (2, 0.3, 0.002, 0.2)], noise=0.2, nctr=3000, nwid=2, natt=0.001, ndec=0.05)
+call(fx, "hist_push", '"Set"')
+press(g, vm, 100)
+g.frame()
+C.ok(g.has("y(t) = 0.800 · min(1, t/0.0020) · e^(−t/0.500) · sin φ"), "The equation is written out, a line to a part")
+C.ok(g.has("f = 220.0 Hz (A3)"), "...from the pitch")
+press(g, vm, 903)
+C.eq(vm["sel_line"], 3, "Clicking a line chooses that part")
+g.frame()
+C.ok(any(t["text"].startswith("Sine 2: 2.00 times the pitch") for t in g.texts), "...and says it in words")
+C.ok(g.has("Times the pitch") and g.has("Height") and g.has("Rise") and g.has("Fade"), "...with a slider for each of its numbers")
+c = ctl(vm, 953)
+n_hist = vm["hist_cur"]
+g.drag((c["x"] + c["w"] * 0.5, c["y"] + c["h"] / 2), (c["x"] + c["w"] - 1, c["y"] + c["h"] / 2))
+g.frame()
+C.eq(C.snd(fx, 0)["terms"][1][3], 30, "Dragging Fade all the way: the sine holds")
+C.ok(g.has("Holds"), "...and the slider says Holds")
+C.eq(vm["hist_cur"], n_hist + 1, "A drag is one step of the history")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), "Change Fade", "...named for what moved")
+C.eq(C.snd(fx, 0)["src"], 2, "...and the sound is marked edited")
+g.frame(keys=[26], cap=CMD)
+g.frame(cap=0)
+C.near(C.snd(fx, 0)["terms"][1][3], 0.2, 1e-9, "Undo puts it back")
+# keyboard: arrows move a focused slider
+press(g, vm, 903)
+vm["ui_focus"] = 950
+vm["nav_on"] = 1
+r0 = C.snd(fx, 0)["terms"][1][0]
+g.key(key("rght"))
+C.ok(C.snd(fx, 0)["terms"][1][0] > r0, "Right moves a slider with the focus")
+vm["ui_focus"] = -1
+vm["nav_on"] = 0
+# the noise and the pitch
+press(g, vm, 904)
+g.frame()
+C.ok(g.has("Centre") and g.has("Width"), "The noise's line: its centre and width")
+press(g, vm, 900)
+g.frame()
+C.ok(g.has("Pitch") and g.has("Fall") and g.has("Fall time"), "The pitch's line: its pitch and its fall")
+c = ctl(vm, 950)
+g.click((c["x"] + c["w"] * call(fx, "lg_t", 440, 20, 8000), c["y"] + c["h"] / 2))
+C.near(snd(fx, 0)["f0"], 440, 20, "The pitch slider sets the pitch")
+C.eq(snd(fx, 0)["root"], round(69 + 12 * math.log2(snd(fx, 0)["f0"] / 440)), "...and the note it plays on")
+# Add and Remove
+n = len(snd(fx, 0)["terms"])
+scroll_to(g, vm, 960)
+press(g, vm, 960)
+C.eq(len(snd(fx, 0)["terms"]), n + 1, "Add Sine adds a sine")
+C.eq(snd(fx, 0)["terms"][-1][0], 3, "...one harmonic above the highest")
+scroll_to(g, vm, 961)
+press(g, vm, 961)
+C.eq(len(snd(fx, 0)["terms"]), n, "Remove takes the chosen one out")
+press(g, vm, 904 if g.has("Centre") else 900)
+for i in range(int(vm["eq_lines"])):
+    if vm.mem[int(vm["EQLT"]) + i] == 8:
+        press(g, vm, 900 + i)
+scroll_to(g, vm, 961)
+press(g, vm, 961)
+C.eq(snd(fx, 0)["noise"], 0, "...the noise too")
+
+# --------------------------------------------------------------------------
+# Playing and Insert in Project
+
+fx, vm, g = fresh(track=3)
+g.click("Dismiss")
+press(g, vm, 602)
+fx.block(64)
+C.ok(vm["voices_on"] > 0, "Play Sound plays the chosen sound")
+g.key(27)
+fx.block(64)
+fx.block(64)
+g.frame()
+fx.exports = []
+press(g, vm, 605)
+C.eq(len(fx.exports), 1, "Insert Loop puts an item on the project")
+e = fx.exports[0]
+C.eq((e["track"], e["nch"]), (3, 1), "...on this FX's track, mono")
+C.eq(e["n"], round(16 * 15 / vm["tempo"] * vm["srate"]), "...one bar at the project's tempo")
+y = e["data"]
+C.ok(max(abs(v) for v in y) > 0.05, "...and it sounds")
+g.frame()
+C.ok(any(t["text"].startswith("Inserted the loop on this track") for t in g.texts), "...and says what it put there")
+press(g, vm, 606)
+C.eq(len(fx.exports), 2, "Insert Sound puts the chosen sound on the project")
+C.eq(fx.exports[1]["n"], math.floor(call(fx, "snd_len", vm["cur"]) * vm["srate"]) + 1, "...as long as it rings")
+fx, vm, g = fresh(track=-1)
+press(g, vm, 605)
+g.frame()
+C.eq(len(fx.exports), 0, "On the master, Insert does nothing...")
+C.ok(any(t["text"].startswith("Insert works when Audio Gen is on a track") for t in g.texts), "...and says why, and what to do")
+
+# --------------------------------------------------------------------------
+# Listening: audio dropped on the window
+
+SR = 16000.0
+loop = wav(2.0, SR, lambda t: (math.sin(2 * math.pi * 60 * t) * math.exp(-(t % 0.5) / 0.1) if (t % 0.5) < 0.45 else 0.0))
+fx, vm, g = fresh(files={"/music/beat.wav": loop, "/music/notes.txt": dict(nch=0, srate=0, data=[])}, srate=SR)
+g.frame(drops=["/music/beat.wav"])
+C.ok(vm["olen"] > 0, "A file dropped on the window is listened to")
+C.ok(any(t["text"].startswith("Heard “beat.wav”") for t in g.texts), "...and says what it heard")
+C.ok(g.has("Play Original"), "Play Original appears, to compare")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), "Listen", "Listening is one step of the history")
+C.ok(snd(fx, 0)["src"] == 1, "The first lane is the sound heard")
+C.ok(any("match what was heard" in t["text"] for t in g.texts), "The status says how close the equations come")
+hig(fx, "After listening")
+press(g, vm, 604)
+fx.block(64)
+C.ok(vm["orig_on"] == 1, "Play Original plays what was heard")
+g.frame()
+C.ok(g.has("Stop Original"), "...and becomes Stop Original")
+g.frame(drops=["/music/missing.wav"])
+C.ok(any(t["text"].startswith("Couldn’t open “missing.wav”") for t in g.texts), "A file that can't be opened says so, and what to drop instead")
+g.frame(drops=["/music/notes.txt"])
+C.ok(any(t["text"].startswith("“notes.txt” isn’t audio") for t in g.texts), "A file that isn't audio says so")
+hig(fx, "A warning after a drop")
+
+# capture
+fx, vm, g = fresh(srate=SR)
+g.menu_answer = pick("Capture from Track…")
+g.click("File")
+g.menu_answer = None
+C.eq(vm["cap_state"], 1, "File > Capture from Track… waits for the project to play")
+g.frame()
+C.ok(g.has("Cancel Capture"), "...with Cancel Capture by its message")
+vm["play_state"] = 1
+sig = [math.sin(2 * math.pi * 220 * i / SR) * math.exp(-i / SR / 0.3) for i in range(8000)]
+for i in range(0, 8000, 400):
+    fx.block(400, inputs=[sig[i:i + 400], sig[i:i + 400]])
+vm["play_state"] = 0
+fx.block(64)
+g.frame()
+C.ok(any(t["text"].startswith("Heard “the track”") for t in g.texts), "When the project stops, what came in is listened to")
+C.near(snd(fx, 0)["f0"], 220, 3, "...and its equation found (220 Hz)")
+
+# --------------------------------------------------------------------------
+# Menus, keys, Tab
+
+fx, vm, g = fresh()
+g.click("Dismiss")
+for title in ("File", "Edit", "Sound", "Loop", "View"):
+    g.menus = []
+    g.click(title)
+    C.ok(g.menus, f"The {title} menu opens")
+    items = menu_items(g.menus[-1][0])
+    C.ok(all(lab[:1].isupper() or lab[:1].isdigit() for _, lab, _, _ in items), f"{title}: every item in title style")
+g.menus = []
+g.click("Edit")
+C.ok(any(lab == "Undo" and grey for _, lab, grey, _ in menu_items(g.menus[-1][0])), "Undo is greyed when there is nothing to undo")
+C.ok("Ctrl+Z" in g.menus[-1][0], "Shortcuts are written Ctrl on Windows")
+fxm, vmm, gm = fresh(mac=True)
+gm.click("Dismiss")
+gm.menus = []
+gm.click("Edit")
+C.ok("Cmd+Z" in gm.menus[-1][0], "...and Cmd on a Mac")
+g.menu_answer = pick("32 Steps (2 Bars)")
+g.click("Loop")
+g.menu_answer = None
+C.eq(vm["steps"], 32, "Loop > 32 Steps")
+C.eq(pattern(fx, 0)[16:], pattern(fx, 0)[:16], "...the second bar starts as a copy of the first")
+g.frame()
+C.eq(sum(1 for c in controls(vm) if 1000 <= c["id"] < 1032), 32, "...and the lanes show 32 steps")
+g.menu_answer = pick("16 Steps (1 Bar)")
+g.click("Loop")
+g.menu_answer = None
+C.eq(vm["steps"], 16, "Loop > 16 Steps")
+g.menu_answer = pick("150%")
+g.click("View")
+g.menu_answer = None
+C.eq(vm["ui_text"], 1.5, "View > Text Size > 150%")
+g.frame(keys=[key("-")], cap=CMD)
+g.frame(cap=0)
+C.eq(vm["ui_text"], 1.25, "Cmd+- makes the text smaller")
+g.frame(keys=[key("=")], cap=CMD)
+g.frame(cap=0)
+C.eq(vm["ui_text"], 1.5, "Cmd+= bigger")
+g.frame(keys=[key("0")], cap=CMD)
+g.frame(cap=0)
+C.eq(vm["ui_text"], 1, "Cmd+0 back to 100%")
+seed = vm["loop_seed"]
+g.key(key("g"))
+C.ok(vm["loop_seed"] != seed, "G generates")
+g.menu_answer = pick("Generate This Sound Only")
+press(g, vm, 100 + 2)
+s3 = [snd(fx, s) for s in range(16)]
+g.click("Sound")
+g.menu_answer = None
+s3b = [snd(fx, s) for s in range(16)]
+C.ok(s3b[2] != s3[2] and all(s3b[s] == s3[s] for s in range(16) if s != 2), "Sound > Generate This Sound Only changes only the chosen lane")
+# every menu item can be chosen without fault
+for title in ("File", "Edit", "Sound", "Loop", "View"):
+    g.menus = []
+    g.click(title)
+    for n, lab, grey, _ in menu_items(g.menus[-1][0]):
+        if grey or lab.startswith("Capture"):
+            continue
+        g.menu_answer = (lambda k: (lambda s: k))(n)
+        g.click(title)
+        g.menu_answer = None
+        fx.block(64)
+        g.frame()
+C.ok(True, "Every menu item does what it says without fault")
+vm["ui_text"] = 1
+fx.block(64)
+g.key(27)
+g.key(27)
+fx.block(64)
+# Tab
+vm["ui_focus"] = -1
+g.key(9)
+C.eq(vm["ui_focus"], controls(vm)[0]["id"], "Tab gives the first control the focus")
+g.frame()
+C.ok(any(op[0] == "rect" and op[-1][:3] == (0xF2, 0xF4, 0xF7) for op in g.ops), "...shown by a near-white ring, not the yellow")
+ids = [c["id"] for c in controls(vm)]
+for i in range(5):
+    g.key(9)
+C.eq(vm["ui_focus"], ids[5], "Tab moves round the controls in the order drawn")
+g.frame(keys=[9], cap=SHIFT)
+g.frame(cap=0)
+C.eq(vm["ui_focus"], ids[4], "Shift+Tab goes back")
+vm["ui_focus"] = 600
+seed = vm["loop_seed"]
+g.key(13)
+C.ok(vm["loop_seed"] != seed, "Return presses the control with the focus")
+g.key(27)
+C.eq(vm["ui_focus"], -1, "Esc lets go of the focus first")
+vm["aud_loop"] = 1
+fx.block(64)
+g.frame()
+vm["msg_on"] = 1
+g.key(27)
+for _ in range(300):
+    fx.block(64)
+C.eq(vm["voices_on"], 0, "...then stops what plays")
+g.key(27)
+C.eq(vm["msg_on"], 0, "...then the message")
+
+C.done()

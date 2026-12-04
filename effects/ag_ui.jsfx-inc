@@ -11,7 +11,9 @@
 // dismissed.
 //
 // Every control is listed each frame in CTL (id, x, y, w, h, kind) - for
-// Tab and Return, and for the tests. Kinds: 0 disabled, 1 button, 2 chosen
+// Tab and Return, and for the tests. Ids: 100+ lanes, 140+ their M, 170
+// Keep, 171 Makes, 600+ the bar, 700+ menus, 800+ the message, 900+ the
+// equation's lines, 950+ its sliders, 960+ its buttons, 1000+ steps. Kinds: 0 disabled, 1 button, 2 chosen
 // button, 3 slider, 4 sound card, 5 menu title, 6 a line of the equation,
 // 7 a step.
 //
@@ -182,7 +184,7 @@ function ui_slider(id, label, x, y, w, t, vtext, tip) local(h, ty, over, nt, gx,
   over ? hover_now = id;
   over && mpress ? ( ui_active = id; );
   nt = t;
-  ui_active == id && mdown ? ( nt = clamp((mx - x) / w, 0, 1); sl_dragging = 1; );
+  ui_active == id && mdown ? ( nt = clamp((mx - x) / w, 0, 1); );
   ui_active == id && mrelease ? sl_done = 1;
   ui_focus == id && key_left ? ( nt = max(0, t - 0.02); sl_done = 1; );
   ui_focus == id && key_right ? ( nt = min(1, t + 0.02); sl_done = 1; );
@@ -724,12 +726,14 @@ function part_slider(id, label, x, y, w, addr, lo, hi, islog, holds, kind, tip) 
   nt = ui_slider(id, label, x, y, w, t, #pv, tip);
   nt != t ? (
     v = islog ? lg_v(nt, lo, hi) : lo + nt * (hi - lo);
-    holds && nt >= 0.999 ? v = 30;
+    holds && nt >= 0.99 ? v = 30;
     addr[0] = v;
     kind == 5 ? snd_pitch(cur, v);
     edited(cur);
     disp_dirty = 1;
-    sl_name = label;
+    // one step of the history when the change ends, named for what moved
+    sl_pending = 1;
+    strcpy(#slname, label);
   );
   y + slider_h + px(12);
 );
@@ -749,9 +753,9 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
   flow_start(x, yy, x + w);
   sprintf(#mk, "Makes: %s", S_KIND + WANT[cur]);
   makes_x = flow_next(bw("Makes: Open Hat")); makes_y = flow_y + px(28);
-  button(111, #mk, makes_x, flow_y, bw("Makes: Open Hat"), 0, 1, S_KINDHINT + WANT[cur]) ? do_action(A_MAKES);
+  button(171, #mk, makes_x, flow_y, bw("Makes: Open Hat"), 0, 1, S_KINDHINT + WANT[cur]) ? do_action(A_MAKES);
   flow_done(last_w);
-  button(110, "Keep", flow_next(bw("Keep")), flow_y, bw("Keep"), KEEP[cur], 1, "Generate leaves this sound as it is and makes the others new. K does the same.") ? do_action(A_KEEP);
+  button(170, "Keep", flow_next(bw("Keep")), flow_y, bw("Keep"), KEEP[cur], 1, "Generate leaves this sound as it is and makes the others new. K does the same.") ? do_action(A_KEEP);
   flow_done(last_w);
   yy = flow_y + px(28) + px(12);
   fits(yy, gfx_texth) ? text_at("Its equation", x, yy, C_DIM);
@@ -781,7 +785,6 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
   // the chosen part in words, then its controls
   lt = EQLT[sel_line];
   b = sndb(cur);
-  sl_name = 0;
   lt >= 0 && lt < TERMS ? (
     h = wrap_text(S_TERMWORDS + lt, x, yy, w, C_DIM, 1); yy += h + px(10);
     t = term(cur, lt);
@@ -803,8 +806,10 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
     yy = part_slider(953, "Volume", x, yy, w, b + F_GAIN, 0, 2, 0, 0, 1, "The whole sound, louder or quieter.");
   );
   // a change ends: one step of the history, named for what moved
-  sl_done && sl_name ? ( sprintf(#t, "Change %s", sl_name); changed(#t); sl_done = 0; );
-  !mdown && sl_dragging && !sl_done ? sl_dragging = 0;
+  sl_done ? (
+    sl_pending ? ( sprintf(#t, "Change %s", #slname); changed(#t); sl_pending = 0; );
+    sl_done = 0;
+  );
   flow_start(x, yy, x + w);
   button(960, "Add Sine", flow_next(bw("Add Sine")), flow_y, bw("Add Sine"), 0, snd_terms(cur) < TERMS, "Adds another sine to this sound, one overtone above the highest.") ? do_action(A_ADD_SINE);
   flow_done(last_w);
