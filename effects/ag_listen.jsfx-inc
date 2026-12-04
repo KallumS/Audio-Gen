@@ -229,7 +229,7 @@ function hit_dist(k, c) ( sqrt(sqr(HITS[k * 8 + 5] - CLS[c * 8]) + sqr(4 * (HITS
 
 function group_hits(sr) local(k, c, best, bd, d, n, i, j, t, map)
 (
-  CLS = PEAKS + 1024;   // clusters: mean brightness, mean noisiness, count, representative
+  CLS = PEAKS + 256;    // clusters: mean brightness, mean noisiness, count (8 each, 16)
   cls_n = 0;
   k = 0;
   while (k < hits_n) (
@@ -250,7 +250,7 @@ function group_hits(sr) local(k, c, best, bd, d, n, i, j, t, map)
     k += 1;
   );
   // darkest first: the sounds' order is the clusters' by brightness
-  map = CLS + 64;
+  map = CLS + 160;
   i = 0; while (i < cls_n) ( map[i] = i; i += 1; );
   i = 1;
   while (i < cls_n) (
@@ -761,15 +761,18 @@ function band_pow(buf, N, sr, k) local(lo, hi, b, e)
   e;
 );
 
-function step_hits(sr) local(W, s, b, TPL, X, PW_, wsum, wmax, wt, total, p, pos, it, num, den, r, s2, v, vmax, sd)
+function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, BB, SN, wsum, wmax, wt, total, p, pos, it, num, den, r, s2, v, vmax, sd)
 (
   W = clamp(pow2_near(0.03 * sr), 256, 4096);
-  TPL = FTAB;          // each sound's bands, 24 a sound
-  X = FTAB + 128;      // a step's new bands
-  PW_ = FTAB + 160;      // each sound's power at the step
-  wsum = FTAB + 192;   // the weight of each band
+  TPL = FTAB;          // each sound's bands, 24 a sound: 384
+  X = FTAB + 400;      // a step's new bands
+  PW_ = FTAB + 432;    // each sound's power at the step
+  SMAX = FTAB + 456;   // each sound's loudest band
+  BB = FTAB + 480;     // the bands just before the step
+  wsum = FTAB + 512;   // the weight of each band
+  SN = max(1, cls_n);  // the sounds heard are the first SN
   s = 0;
-  while (s < SNDN) (
+  while (s < SN) (
     sndb(s)[F_USED] ? (
       memset(REN, 0, W);
       snd_render_add(s, REN, W, 1, 1, 7, sr, W);
@@ -781,15 +784,15 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, wsum, wmax, wt, total, p, pos
   // every band counts alike - where some sound has something in it (a
   // hundredth of its loudest band): elsewhere it says nothing about them
   s = 0;
-  while (s < SNDN) (
+  while (s < SN) (
     wmax = 0; b = 0; while (b < 24) ( wmax = max(wmax, TPL[s * 24 + b]); b += 1; );
-    PW_[s] = wmax;
+    SMAX[s] = wmax;
     s += 1;
   );
   b = 0;
   while (b < 24) (
     wt = 0; total = 0; s = 0;
-    while (s < SNDN) ( wt += TPL[s * 24 + b]; PW_[s] > 0 && TPL[s * 24 + b] >= 0.01 * PW_[s] ? total = 1; s += 1; );
+    while (s < SN) ( wt += TPL[s * 24 + b]; SMAX[s] > 0 && TPL[s * 24 + b] >= 0.01 * SMAX[s] ? total = 1; s += 1; );
     wsum[b] = total ? 1 / sqr(wt) : 0;
     b += 1;
   );
@@ -802,23 +805,23 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, wsum, wmax, wt, total, p, pos
     fft_frame(ORIG, olen, pos - W, W, FFTB);
     // what is new: more than the band or either neighbour had before (a
     // falling pitch moves into the next band down; that isn't new)
-    b = 0; while (b < 24) ( PW_[b + 8] = band_pow(FFTB, W, sr, b); b += 1; );
+    b = 0; while (b < 24) ( BB[b] = band_pow(FFTB, W, sr, b); b += 1; );
     b = 0;
     while (b < 24) (
-      X[b] = max(0, band_pow(FFTA, W, sr, b) - max(PW_[b + 8], max(b > 0 ? PW_[b + 7] : 0, b < 23 ? PW_[b + 9] : 0)));
+      X[b] = max(0, band_pow(FFTA, W, sr, b) - max(BB[b], max(b > 0 ? BB[b - 1] : 0, b < 23 ? BB[b + 1] : 0)));
       b += 1;
     );
-    s = 0; while (s < SNDN) ( PW_[s] = 0; s += 1; );
+    s = 0; while (s < SN) ( PW_[s] = 0; s += 1; );
     it = 0;
     while (it < 40) (
       s = 0;
-      while (s < SNDN) (
+      while (s < SN) (
         sndb(s)[F_USED] ? (
           num = 0; den = 0;
           b = 0;
           while (b < 24) (
             r = X[b];
-            s2 = 0; while (s2 < SNDN) ( s2 != s ? r -= PW_[s2] * TPL[s2 * 24 + b]; s2 += 1; );
+            s2 = 0; while (s2 < SN) ( s2 != s ? r -= PW_[s2] * TPL[s2 * 24 + b]; s2 += 1; );
             num += wsum[b] * TPL[s * 24 + b] * r;
             den += wsum[b] * sqr(TPL[s * 24 + b]);
             b += 1;
@@ -830,7 +833,7 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, wsum, wmax, wt, total, p, pos
       it += 1;
     );
     s = 0;
-    while (s < SNDN) (
+    while (s < SN) (
       v = sqrt(PW_[s]);
       // (not yet clamped to 1: the loudest becomes 1 below)
       v >= 0.2 ? PAT[s * STEPMAX + p % steps] = max(PAT[s * STEPMAX + p % steps], v);
@@ -841,7 +844,7 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, wsum, wmax, wt, total, p, pos
   );
   // the loudest hit of each sound plays at 1: its height goes in its gain
   s = 0;
-  while (s < SNDN) (
+  while (s < SN) (
     vmax = 0; p = 0; while (p < steps) ( vmax = max(vmax, PAT[s * STEPMAX + p]); p += 1; );
     vmax > 0 ? (
       sndb(s)[F_GAIN] *= vmax;
@@ -898,7 +901,8 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, pass, passes, i)
     cls_n > 1 ? step_hits(sr);
     SRCB = ORIG;
     cls_n == 1 ? ( memset(PAT, 0, STEPMAX); pat_set(0, 0, 1); );
-    k = 0; s = 0; while (s < SNDN) ( sndb(s)[F_USED] ? k += 1; s += 1; );
+    k = 0; s = 0;
+    while (s < SNDN) ( sndb(s)[F_USED] ? ( k += 1; sndb(s)[F_KIND] = guess_kind(s); ); s += 1; );
     k;
   );
 );

@@ -1,12 +1,14 @@
 // Audio Gen - the voices: the equation played live.
 //
-// Twelve voices. A voice works the chosen sound's equation out one sample
+// Twenty-four voices. A voice works the chosen sound's equation out one sample
 // at a time - the same sum ag_eq's eq_tonal writes in closed form (a test
 // holds they agree): the pitch's fall e^(-t/G) and each sine's fade
 // e^(-t/D) are kept as running products, the phase is
 // f0 (t + g G (1 - e^(-t/G))) exactly. Notes come from MIDI (the chosen
 // sound, at the note's pitch), from the loop (each sound at its own
-// pitch, on its steps), and from the window's Play buttons.
+// pitch, on its steps), and from the window's Play buttons. MIDI notes 36
+// to 51 play the sixteen sounds as pads (slider4 Pads), or every note plays
+// the chosen sound at its pitch (slider4 Chosen Sound).
 //
 // Nothing here draws, and nothing here calls a function the window calls:
 // REAPER runs @gfx and @sample on different threads, and an EEL2
@@ -16,7 +18,7 @@
 
 function voice_setup()
 (
-  NV = 12;
+  NV = 24;
   VW = 48;
   V_ON = 0;     // 0 free, 1 sounding, 2 let go (release), 3 stopped (5 ms fade)
   V_SND = 1;
@@ -45,7 +47,7 @@ function vx_len(s) local(b, k, t, L, a, held)
   L = 0.02; held = 0;
   k = 0;
   while (k < TERMS) (
-    t = b + F_TERM + k * TW;
+    t = b + F_TERM + k * TERMW;
     a = t[T_AMP] * b[F_GAIN];
     a > 0.0005 ? (
       t[T_DEC] >= HOLD ? ( held = 1; L = max(L, t[T_ATT] + 2); ) : L = max(L, t[T_ATT] + t[T_DEC] * log(a / 0.0005));
@@ -107,7 +109,7 @@ function voice_start(s, note, chan, vel, fmul, nseed, once) local(v, best, e, ol
   e[V_RNG] = floor(abs(nseed)) * 7919 + 1;
   k = 0;
   while (k < TERMS) (
-    t = b + F_TERM + k * TW;
+    t = b + F_TERM + k * TERMW;
     e[V_D + k] = 1;
     e[V_DM + k] = exp(-1 / (max(0.002, t[T_DEC]) * srate));
     k += 1;
@@ -138,13 +140,15 @@ function voice_all_off() local(v, e)
 function voice_kill() ( memset(VOX, 0, VW * NV); );
 
 // The loop's next hit of a sound stops the last one, as a drum machine's
-// does (over 5 ms).
-function voice_choke(s) local(v, e)
+// does (over 5 ms) - and so does a hit of any sound in its choke group (a
+// closed hat stops the open one). MIDI pads choke the same way.
+function voice_choke(s) local(v, e, g)
 (
+  g = CHOKE[s];
   v = 0;
   while (v < NV) (
     e = VOX + VW * v;
-    e[V_ON] && e[V_SND] == s && e[V_NOTE] < 0 ? ( e[V_ON] = 3; e[V_REL] = min(e[V_REL], 1); );
+    e[V_ON] && (e[V_NOTE] < 0 || e[V_NOTE] >= 1000) && (e[V_SND] == s || (g > 0 && CHOKE[e[V_SND]] == g)) ? e[V_ON] = 3;
     v += 1;
   );
 );
@@ -167,7 +171,7 @@ function seq_step(i) local(s)
 (
   s = 0;
   while (s < SNDN) (
-    PAT[s * STEPMAX + i] > 0 && SND[s * SNDW + F_USED] ? (
+    PAT[s * STEPMAX + i] > 0 && SND[s * SNDW + F_USED] && !MUTE[s] ? (
       voice_choke(s);
       voice_start(s, -1, -1, PAT[s * STEPMAX + i], 1, 1 + i * 4 + s, 1);
     );
@@ -206,8 +210,17 @@ function voice_block() local(ofs, m1, m2, m3, st, ch, b, synced)
   while (midirecv(ofs, m1, m2, m3)) (
     st = m1 & 240; ch = m1 & 15;
     st == 144 && m3 > 0 ? (
-      b = SND + cur * SNDW;
-      voice_start(cur, m2, ch, m3 / 127, 2 ^ ((m2 - b[F_ROOT]) / 12), m2 * 31 + voice_count, 0);
+      slider4 < 0.5 ? (
+        // pads: notes 36 to 51 play sounds 1 to 16, each at its own pitch,
+        // struck once (a note off doesn't cut it)
+        m2 >= 36 && m2 < 36 + SNDN ? (
+          voice_choke(m2 - 36);
+          voice_start(m2 - 36, 1000 + m2, ch, m3 / 127, 1, m2 * 31 + voice_count, 1);
+        );
+      ) : (
+        b = SND + cur * SNDW;
+        voice_start(cur, m2, ch, m3 / 127, 2 ^ ((m2 - b[F_ROOT]) / 12), m2 * 31 + voice_count, 0);
+      );
     ) :
     st == 128 || st == 144 ? voice_off(m2, ch) :
     st == 176 && m2 == 64 ? sustain_set(m3 >= 64) :
@@ -242,7 +255,7 @@ function voice_tick() local(v, e, out, n, b, t, eg, P, fi, k, tt, a, y, g, kk, v
       y = 0;
       k = 0;
       while (k < TERMS) (
-        tt = b + F_TERM + k * TW;
+        tt = b + F_TERM + k * TERMW;
         a = tt[T_AMP];
         a > 0 && tt[T_RATIO] * fi < sr2 ? (
           y += a * (tt[T_ATT] > 0 ? min(1, t / tt[T_ATT]) : 1) * e[V_D + k] * sin(2 * $pi * tt[T_RATIO] * P);

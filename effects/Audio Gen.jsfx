@@ -4,9 +4,9 @@ desc:Audio Gen
 //tags: instrument synthesizer generator drum machine analysis resynthesis
 //about:
 //  # Audio Gen
-//  Sound from maths. Every sound is an equation - sines that rise, fade
-//  and fall in pitch, and a band of noise - and a loop is four of them on
-//  a pattern of steps. Generate new ones from a number, vary them, edit
+//  A generative drum machine made of maths. Every sound is an equation -
+//  sines that rise, fade and fall in pitch, and a band of noise - and a
+//  loop is sixteen of them on a pattern of steps. Generate new ones from a number, vary them, edit
 //  the equation by hand, or drop audio on the window and Audio Gen finds
 //  the equation that comes closest. No audio files are kept: only the
 //  numbers. Needs REAPER 7.
@@ -14,6 +14,7 @@ desc:Audio Gen
 slider1:-10<-60,12,0.1>Volume (dB)
 slider2:150<0,5000,1>Release (ms)
 slider3:0<0,1,1{Off,On}>Loop with Project
+slider4:0<0,1,1{Pads (notes 36-51),Chosen Sound}>MIDI Plays
 
 in_pin:left input
 in_pin:right input
@@ -39,6 +40,7 @@ voice_setup();
 !inited ? (
   inited = 1;
   kind_names();
+  lane_names();
   ui_setup();
   steps = 16;
   gen_loop(1);
@@ -72,8 +74,9 @@ file_var(0, loop_seed);
 file_var(0, heard_bpm);
 file_var(0, cur);
 file_var(0, ui_text);
-file_mem(0, WANT, 4);
-file_mem(0, KEEP, 4);
+file_mem(0, WANT, SNDN);
+file_mem(0, KEEP, SNDN);
+file_mem(0, MUTE, SNDN);
 file_mem(0, SND, SNDN * SNDW);
 file_mem(0, PAT, SNDN * STEPMAX);
 ser_reading ? ui_loaded();
