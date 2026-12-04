@@ -644,7 +644,7 @@ function lane(s, x, y, w, lw) local(i, cw, ch, cx, id, v, over, b, mw, sx)
 (
   ch = px(28);
   b = sndb(s);
-  sprintf(#pr, "%d  %s", s + 1, S_KIND + b[F_KIND]);
+  b[F_USED] && b[F_KIND] != K_ANY ? sprintf(#pr, "%d  %s", s + 1, S_KIND + b[F_KIND]) : sprintf(#pr, "%d  Empty", s + 1);
   button(100 + s, #pr, x, y, lw, cur == s, 1, "Choose this sound: its equation and its wave are on the right. [ and ] go to the next and previous.") ? do_action(A_SOUND1 + s);
   mw = bw("M");
   button(140 + s, "M", x + lw + px(4), y, mw, MUTE[s], 1, "Mute: the loop leaves this sound out. M does the same for the chosen sound.") ? do_action(A_MUTE + s);
@@ -745,7 +745,7 @@ function eq_panel(x, y, w, bottom) local(yy, k, h, th, id, over, lt, t, b, top)
   eq_text(cur);
   sel_line = clamp(sel_line, 0, eq_lines - 1);
   yy = y - eq_scroll;
-  sprintf(#eh0, "Sound %d: %s", cur + 1, S_KIND + sndb(cur)[F_KIND]);
+  sndb(cur)[F_USED] && sndb(cur)[F_KIND] != K_ANY ? sprintf(#eh0, "Sound %d: %s", cur + 1, S_KIND + sndb(cur)[F_KIND]) : sprintf(#eh0, "Sound %d: empty, until Generate fills it", cur + 1);
   fits(yy, gfx_texth) ? text_at(#eh0, x, yy, C_DIM);
   yy += gfx_texth + px(6);
   fits(yy, px(100)) ? canvas(x, yy, w, px(100));
@@ -915,7 +915,7 @@ function status_line(x, y, w) local(b, h)
 (
   b = sndb(cur);
   loop_words(#st);
-  sprintf(#st2, ". Sound %d is %.2f seconds long", cur + 1, snd_len(cur));
+  sprintf(#st2, ". Sound %d rings for %.2f seconds, to silence", cur + 1, snd_len(cur));
   strcat(#st, #st2);
   heard_score > 0 ? ( sprintf(#st2, "; the equations match what was heard %d%%", floor(heard_score * 100 + 0.5)); strcat(#st, #st2); );
   strcat(#st, ".");

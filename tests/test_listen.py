@@ -140,7 +140,7 @@ def steps_of(s, thr=0.3):
 
 for bpm in (120, 97, 140):
     heard = hear_loop(bpm)
-    C.ok(3 <= heard <= 4, f"{bpm} BPM: three sounds heard (a hi-hat may come as two): {heard}")
+    C.eq(heard, 3, f"{bpm} BPM: three sounds heard")
     C.near(vm["heard_bpm"], bpm, 0.1, f"{bpm} BPM: the tempo")
     C.eq(vm["steps"], 16, f"{bpm} BPM: one bar, 16 steps")
     sounds = [snd(fx, s) for s in range(16)]
@@ -218,6 +218,26 @@ for bpm in (140, 120):
         # (at 140 BPM only 0.43 s is clear before the snare, for a fall of 80 ms)
         rel(snd(fx, k[0])["f0"], 45, 0.15, f"...settling at 45 Hz, within 15%, {bpm} BPM")
         C.eq(steps_of(k[0]), {0, 8}, f"...on its two steps only, {bpm} BPM")
+
+# a kick on its own on one step and under a hat on others sounds a little
+# different, but it is one sound: one equation, from its clearest hit
+clear_all()
+set_snd(fx, 0, f0=52, glide=4.5, gtime=0.035, terms=[(1, 1, 0.0015, 0.32)], noise=0.1, nctr=3500, nwid=2, natt=0.0005, ndec=0.006)
+set_snd(fx, 1, **SNARE)
+set_snd(fx, 2, **HAT)
+set_pattern(fx, 0, {0: 1, 7: 0.8, 8: 1, 10: 0.7})
+set_pattern(fx, 1, {4: 1, 12: 1, 15: 0.4})
+set_pattern(fx, 2, PATS[2])
+vm["steps"] = 16
+n = int(240 / 118 * SR)
+call(fx, "render_loop", int(vm["REN"]), n, SR, 0, 118, 2, -1)
+put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+C.eq(call(fx, "listen", SR, 100), 3, "A kick alone and under a hat: still three sounds")
+C.eq(steps_of(0), {0, 7, 8, 10}, "...the kick on all four of its steps")
+rel(snd(fx, 0)["f0"], 52, 0.1, "...at its pitch")
+C.eq(steps_of(1), {4, 12, 15}, "...the snare and its ghost note")
+C.eq([snd(fx, s)["used"] for s in range(4)], [1, 1, 1, 0], "The sounds heard fill the first lanes, no gaps")
+C.ok(call(fx, "match_score", SR) >= 0.9, "...matching the loop 90% or more")
 
 # two bars
 heard = hear_loop(110, bars=2, pats=[{0: 1, 10: 1, 16: 1, 26: 1, 30: 1}, {8: 1, 24: 1}, {i: 0.7 for i in range(0, 32, 4)}])

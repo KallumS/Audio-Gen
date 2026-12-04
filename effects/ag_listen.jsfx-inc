@@ -899,19 +899,33 @@ function step_hits(sr) local(W, s, b, TPL, X, PW_, SMAX, SN, wsum, wmax, wt, tot
 // --------------------------------------------------------------------------
 // 6. All of it. Returns how many sounds were heard (0: silence).
 
+// Whether two heard sounds are one: both mostly noise around the same
+// centre (within half an octave), or both pitched within a third of an
+// octave, falling alike.
+function same_sound(i, j) local(a, b, ta, tb, k)
+(
+  a = sndb(i); b = sndb(j);
+  ta = 0; tb = 0; k = 0;
+  while (k < TERMS) ( ta = max(ta, term(i, k)[T_AMP]); tb = max(tb, term(j, k)[T_AMP]); k += 1; );
+  (a[F_NOISE] > ta) != (b[F_NOISE] > tb) ? 0 :
+  a[F_NOISE] > ta ? abs(log(a[F_NCTR] / b[F_NCTR]) / log(2)) < 0.5 :
+  abs(log(a[F_F0] / b[F_F0]) / log(2)) < 0.4 && (a[F_GLIDE] > 1) == (b[F_GLIDE] > 1);
+);
+
 function fit_cluster(c, sr) local(h, a, nxt, top, k)
 (
   h = rep_hit(c, sr);
   a = HITS[h * 8];
   nxt = h + 1 < hits_n ? HITS[(h + 1) * 8] : olen;
   fit_sound(c, a, nxt - a, sr);
+  CLS[c * 8 + 3] = nxt - a;     // the room it was fitted from
   // as loud as its clearest hit (step_hits sets how hard each is)
   top = 0; k = 0;
   while (k < hits_n) ( HITS[k * 8 + 3] == c ? top = max(top, HITS[k * 8 + 2]); k += 1; );
   sndb(c)[F_GAIN] = 1;
 );
 
-function listen(sr, fallback_bpm) local(c, k, st, v, top, s, pass, passes, i)
+function listen(sr, fallback_bpm) local(c, k, st, v, top, s, i)
 (
   memset(PAT, 0, SNDN * STEPMAX);
   s = 0; while (s < SNDN) ( snd_clear(s); sndb(s)[F_USED] = 0; s += 1; );
@@ -940,7 +954,37 @@ function listen(sr, fallback_bpm) local(c, k, st, v, top, s, pass, passes, i)
       );
       c += 1;
     );
+    // the same sound heard twice: a kick alone and a kick under a hat can
+    // sound different enough to be grouped apart, but their equations
+    // agree. Keep the one fitted from the most room; its hits are its.
+    i = 0;
+    while (i < cls_n) (
+      c = i + 1;
+      while (c < cls_n) (
+        sndb(i)[F_USED] && sndb(c)[F_USED] && same_sound(i, c) ? (
+          k = CLS[c * 8 + 3] > CLS[i * 8 + 3] ? c : i;
+          st = k == c ? i : c;
+          k == c ? ( memcpy(sndb(i), sndb(c), SNDW); CLS[i * 8 + 3] = CLS[c * 8 + 3]; );
+          sndb(c)[F_USED] = 0;
+          k = 0;
+          while (k < hits_n) ( HITS[k * 8 + 3] == c ? HITS[k * 8 + 3] = i; k += 1; );
+          k = 0; while (k < STEPMAX) ( PAT[i * STEPMAX + k] = max(PAT[i * STEPMAX + k], PAT[c * STEPMAX + k]); k += 1; );
+          pat_clear(c);
+        );
+        c += 1;
+      );
+      i += 1;
+    );
     cls_n > 1 ? step_hits(sr);
+    // the sounds heard in the first lanes, in order, no gaps
+    k = 0; c = 0;
+    while (c < cls_n) (
+      sndb(c)[F_USED] ? (
+        c != k ? ( memcpy(sndb(k), sndb(c), SNDW); memcpy(PAT + k * STEPMAX, PAT + c * STEPMAX, STEPMAX); sndb(c)[F_USED] = 0; pat_clear(c); );
+        k += 1;
+      );
+      c += 1;
+    );
     SRCB = ORIG;
     // one hit: a one-shot, on the first step (a loop of one sound keeps its steps)
     hits_n == 1 ? ( memset(PAT, 0, STEPMAX); pat_set(0, 0, 1); );
