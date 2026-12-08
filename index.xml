@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ReaPack index for Audio Gen.
+
+  Add this repository in REAPER with Extensions > ReaPack > Import repositories,
+  pasting the raw URL of this file on the default branch:
+
+    https://raw.githubusercontent.com/KallumS/Audio-Gen/main/index.xml
+
+  That URL only resolves once this file is on the default branch.
+
+  Each <source> is pinned to a commit rather than a branch, so an installed
+  version is the exact set of files that was tested and cannot change
+  underneath anyone. Publishing a new version means adding a <version> block
+  with a fresh commit hash - never editing an existing one.
+
+  The five files are one package and install into one folder, because the
+  effect imports the other four from beside itself.
+
+  ReaPack keys an installed package by its NAME, so renaming the effect is
+  not an upgrade. Rename sparingly.
+-->
+<index version="1" name="Audio Gen">
+  <category name="Synthesis">
+
+    <reapack name="Audio Gen.jsfx" type="effect" desc="Audio Gen">
+      <version name="1.0" author="kallums" time="2026-12-04T18:00:00Z">
+        <changelog><![CDATA[First release. A generative drum machine made of maths: sixteen lanes of steps, and every sound in them is an equation you can read - a few sine waves that rise, ring and fall in pitch, and a band of noise - written out on the right and said in words. Press Generate for a new loop from a number (the same number is the same loop): a kick, snare, hats, claps, toms, cymbal, shaker, cowbell, bass and pitched sounds, calculated from how each is made (drum skins' modes, a church bell's partials, a glockenspiel's bar, an electric piano's tine, the 808's cowbell), every pitched sound in the loop's key, some lanes resting each time. Keep a lane, choose what Generate makes in it, Vary it, or change any number of its equation with a slider and hear it at once. Drop a drum loop or a sound on the window (or capture it from the track) and Audio Gen finds the equations that come closest, the tempo and every hit's step, and says how close it came; Play Original to compare. Play from MIDI as pads (notes 36-51) or the chosen sound at pitch, with the project, and insert the loop as a seamless audio item. No audio is kept with the project, only the numbers. Needs REAPER 7.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/6874ab30ccf0fc46c2dc95c239c8cdc893d1a75c/effects/ag_ui.jsfx-inc</source>
+      </version>
+      <version name="1.1" author="kallums" time="2026-12-04T23:00:00Z">
+        <changelog><![CDATA[Everything 1.0 left for later. Each step has its own note: a bass, a pluck, keys or a bell plays a melody over the loop's key, which you can change step by step (click a step under the lanes for a menu of notes, or use the scroll wheel). Swing: every second sixteenth late, up to three quarters of a step. Each lane has a volume, a pan and a width (its noise spread across the speakers), everything plays in stereo, and Insert Loop puts a stereo item. Two new parts for any sound's equation: FM (bells, electric pianos, growls) and a low-pass filter that sweeps (an acid bass) - Generate uses them where real instruments do. Listening: up to 87 seconds, and it now hears a bassline's notes, the swing, and where each sound sits left to right; a hi-hat heard two ways is one sound; low notes no longer read as extra hits. Projects saved with 1.0 open as they were.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/f8f220353caca11ba195e944015ef4aba2a5cdcb/effects/ag_ui.jsfx-inc</source>
+      </version>
+      <version name="1.1.1" author="kallums" time="2026-12-04T23:30:00Z">
+        <changelog><![CDATA[Audio Gen now loads. 1.1 stopped REAPER from loading it at all: one part of its window (the keys [ and ], and Makes) was written in a way REAPER's language doesn't allow. Nothing else changes - every sound, loop and project is as before.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_ui.jsfx-inc</source>
+      </version>
+    </reapack>
+
+  </category>
+</index>
