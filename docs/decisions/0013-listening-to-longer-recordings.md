@@ -22,3 +22,6 @@ heard, and the message says so.
 - The test interpreter allocates all 16 million at once (128 MB an
   instance); the tests are slower to start.
 - Unverified in REAPER: maxmem of 16 million.
+
+(Note, 1.1.1: maxmem of 16 million works in REAPER's own EEL2, as Kalibre
+runs it.)

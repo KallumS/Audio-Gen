@@ -13,14 +13,21 @@ dropped on the window is turned into the equations that come closest. I'm
 a musician, not a programmer, so please explain everything in musical
 terms, with numbers you've measured.
 
-Where we are: **version 1.1** (each step's note, swing, a mixer per lane
-and stereo, FM and a filter in the equation, longer listening), published
+Where we are: **version 1.1.1** (1.1: each step's note, swing, a mixer per
+lane and stereo, FM and a filter in the equation, longer listening; 1.1.1:
+it loads in REAPER's EEL2 - 1.1 had a function calling itself), published
 in `index.xml` (on the branch
 `ccr-3c3b2cc7-zvotkt` until I merge it). It follows the house style of my
 Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
-outside REAPER but has **not been run in REAPER yet** - if I report what
-happens when I load it, start there. The first session's chat is in
-`docs/Audio Gen backup 041226.odt`.
+outside REAPER (667 checks), and loads, plays and listens in REAPER's own
+EEL2 as my DAW Kalibre runs it, but has **not been opened in REAPER itself
+yet** - if I report what happens when I load it, start there. The chat so
+far is in `docs/Audio Gen backup 081226.odt` (the first day's alone in
+`docs/Audio Gen backup 041226.odt`).
+
+What I've said I want next, or what was left open (see CLAUDE.md's last
+section): a kick and a bass struck together on the same steps are heard as
+one sound; swung hats on every sixteenth match about 75%.
 
 Before you change anything, please:
 

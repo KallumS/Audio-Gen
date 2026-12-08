@@ -272,5 +272,6 @@ dropped loop there (Kalibre's tests); maxmem of 16 million is fine there.
 heard as one sound (brightness and noisiness don't tell them apart; their
 fall would). Swung hats on every sixteenth match about 75%: 90 ms is
 little to read a hat's fade from. Listening doesn't fit FM or a filter
-(it writes what it hears as plain sines). maxmem of 16 million is
-unverified in REAPER.
+(it writes what it hears as plain sines). Not yet opened in REAPER itself
+(only in its EEL2, through Kalibre): the window's drawing (LICE) and
+REAPER's handling of keys are unchecked.
