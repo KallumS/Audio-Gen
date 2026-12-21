@@ -217,4 +217,4 @@ that is the first thing to fix. Projects saved with 1.0 open in 1.1.
 
 ## Licence
 
-AGPL 3.0, as Good Idea.
+GPL 3.0, as Good Idea and Kalibre.
