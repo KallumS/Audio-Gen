@@ -18,7 +18,7 @@ tooltip, a warning, after listening, 125%, 150%, 200%, and windows of
 | **Typography: default size** | 13 points. |
 | **Accessibility: control size and spacing** | Every control 28 points tall (every step too), 12 apart where they are buttons; a button never narrower than its label. |
 | **Accessibility: the keyboard alone** | Tab and Shift+Tab round every control in the order drawn - every step included; Return or Space presses; Left and Right move a slider; Up and Down the equation's lines; [ and ] the lanes. The ring is the near-white `#F2F4F7`, never the yellow. |
-| **Accessibility, Color: more than colour alone** | A chosen button is yellow *and* has an ink bar under its label; a hit on a step is a filled bar whose height is its velocity, an empty step is an outline. |
+| **Accessibility, Color: more than colour alone** | A chosen button is told by its yellow (the bar under its label went on 2026-12-22, by choice, 0016); a hit on a step is a filled bar whose height is its velocity, an empty step is an outline. |
 | **Layout: nothing important at the bottom** | The message sits at the top, under the menu bar; the status line over the lanes. |
 | **Layout: adapting to the window** | Buttons wrap. Below a width the chosen sound goes under the lanes; both scroll. Nothing runs off the window at any tested size (the test fails if it does). |
 | **Accessibility: avoid time-boxed elements** | A message stays until Dismiss or a newer one. |

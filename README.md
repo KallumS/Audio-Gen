@@ -173,6 +173,13 @@ are heard as one sound.
   Width spreads its noise: at 100% each speaker has a noise of its own.
   Everything plays in stereo, and Insert Loop puts a stereo item.
 
+- **View → Theme**: the window in any of Kalibre's eleven colour themes:
+  Midnight Yellow (as it always was), Violet Lime, Crimson Night, Obsidian,
+  Porcelain (the light one), Cobalt Flare, Emerald Glow, Ember Gold,
+  Frostbite, Copper Tide and Plum Gold.
+- What a click changes in the window passes from how it was to how it is,
+  instead of jumping. **Fades** in the same menu turns them off.
+
 Keys: G Generate, V Vary, K Keep, M Mute, [ and ] the previous and next
 lane, 1-9 and 0 lanes 1-10, Up and Down the equation's lines, Cmd+Z and
 Cmd+Shift+Z (Ctrl on Windows), Cmd+= and Cmd+- the text size, Tab round

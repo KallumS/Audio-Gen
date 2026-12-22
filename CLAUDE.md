@@ -275,3 +275,14 @@ little to read a hat's fade from. Listening doesn't fit FM or a filter
 (it writes what it hears as plain sines). Not yet opened in REAPER itself
 (only in its EEL2, through Kalibre): the window's drawing (LICE) and
 REAPER's handling of keys are unchecked.
+
+## Themes and fades
+
+The window is drawn in one of eleven themes, chosen in View → Theme (0016),
+and what a click changes fades. The `kt_…` functions hold both. Colours stay
+written in the house scheme and are turned as they're set, so **every new
+`gfx_set` or `gfx_r = …` goes through the function that ends with
+`kt_turn()`**. `kt_begin()` starts a frame and `kt_end()` ends it; images 126
+and 127 are theirs. New sliders go after Theme and Fades. `kt_host` set by the
+host (Kalibre) means it does both itself. The code is the same in the whole
+family: change it everywhere or nowhere.

@@ -38,6 +38,7 @@ def fresh(w=1100, h=720, mac=False, files=None, track=3, srate=48000.0):
     fx = C.load(srate=srate, host={"files": fl, "track": track})
     g = fx.gfx
     g.w, g.h = w, h
+    fx.vm["slider6"] = 1     # the fades have a suite of their own (test_look.py)
     g.frame(mouse=(0, 0), cap=0)
     return fx, fx.vm, g
 
@@ -124,14 +125,15 @@ def hig(fx, what):
             if not inside:
                 narrow.append(c["id"])
     C.ok(not narrow, f"{what}: every button wide enough for its label {narrow[:5]}")
-    nobar = []
+    # no line under a chosen button: the accent says it
+    lined = []
     for c in cs:
         if c["kind"] == 2 and c["id"] < 1000:
             bars = [op for op in g.ops if op[0] == "rect" and op[-1][:3] == (0x14, 0x17, 0x1C) and op[5]
                     and c["x"] <= op[1] and op[1] + op[3] <= c["x"] + c["w"] and c["y"] + c["h"] / 2 < op[2] < c["y"] + c["h"]]
-            if not bars:
-                nobar.append(c["id"])
-    C.ok(not nobar, f"{what}: every chosen button has its ink bar, not colour alone {nobar[:5]}")
+            if bars:
+                lined.append(c["id"])
+    C.ok(not lined, f"{what}: no line under a chosen button {lined[:5]}")
 
 
 def wav(seconds, sr, fn, nch=2):
@@ -624,6 +626,7 @@ for title in ("File", "Edit", "Sound", "Loop", "View"):
         g.frame()
 C.ok(True, "Every menu item does what it says without fault")
 vm["ui_text"] = 1
+vm["slider5"], vm["slider6"] = 0, 1   # every theme was chosen on the way: back to the first, no fades
 fx.block(64)
 g.key(27)
 g.key(27)

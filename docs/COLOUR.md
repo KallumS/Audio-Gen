@@ -17,7 +17,7 @@ on any colour that is not listed in it.
 | --- | --- | --- |
 | A hit on a step, the chosen sound's wave | `#FFF200` | the thing being made takes the accent, as Good Idea's tune and Audio Drawer's wave |
 | A muted lane's hits | `#8A919C` | still there, not heard |
-| The chosen lane's name, a muted lane's M, Keep when on | `#FFF200` with an ink bar | "on" |
+| The chosen lane's name, a muted lane's M, Keep when on | `#FFF200` | "on" |
 | A step | `#1A1D23`, every fourth (a beat) `#2A2F37`; edge `#6D7581`, `#C0C6CF` under the pointer | |
 | The step the loop is on | `#F2F4F7` outline | "where you are", not "on" |
 | A step's note (1.1) | a short `#FFF200` line, high or low in its step; its number `#DDE1E7` | the sound being made |
@@ -195,3 +195,11 @@ Measured, every value from the ramp, none new:
 | A menu item's keys | `#8A919C`, 4.2:1 on the menu | `#BFC5CE` | 7.2:1 |
 | Scrollbar thumb, resize corner | `#585F6B` (2.6:1), ImGui's blue | `#6D7581` | 3.6:1 on the track |
 | Tick boxes, the idea number, the swing slider | no edge (`#1A1D23` on the ground, 1.1:1) | a 1-point `#8A919C` edge | 4.7:1 |
+
+## In another theme
+
+The values here are the first theme's, Midnight Yellow. In the other ten (View
+→ Theme, 0016) each one is turned to the theme's as it's drawn: a grey along
+the theme's ramp by its lightness, the yellow to the theme's accent, any other
+colour keeping its hue. Write new colours from this page; the theme does the
+rest.

@@ -22,3 +22,4 @@ one that replaced it.
 | [0013](0013-listening-to-longer-recordings.md) | Listening to longer recordings |
 | [0014](0014-fm-and-a-filter-in-the-equation.md) | FM and a filter in the equation, still closed form |
 | [0015](0015-listening-1-1.md) | Listening, 1.1: steadier hits, sounds told apart |
+| [0016](0016-the-window-in-eleven-themes.md) | The window in eleven themes, what changes fades, and no bar under a chosen button |
