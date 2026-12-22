@@ -48,6 +48,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/c195f1d5c1c4b213305a9ff9db1313a56e7c474a/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.2" author="kallums" time="2026-12-22T19:47:47Z">
+        <changelog><![CDATA[Themes: View → Theme shows the window in any of Kalibre's eleven colour themes. What a click changes now fades (Fades in the same menu turns them off). No line under a chosen button: its colour says it's chosen.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
