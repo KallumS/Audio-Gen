@@ -56,6 +56,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/067df863b932ddba17f939bc3724bbfff631cea0/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.3" author="kallums" time="2026-12-28T16:34:22Z">
+        <changelog><![CDATA[Twenty-one themes to choose from: ten new, and the earlier ones further apart, each with its own colour of button. Every word still reads clearly in all of them.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
