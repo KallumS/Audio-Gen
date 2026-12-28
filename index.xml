@@ -64,6 +64,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06228c4a2db832d41cf74f0a9eaf7b06259e0f3e/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.4" author="kallums" time="2026-12-28T19:32:25Z">
+        <changelog><![CDATA[Twenty themes to choose from now: Porcelain is gone. Whichever other theme you use stays as it is.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
