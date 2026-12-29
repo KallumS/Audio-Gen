@@ -518,6 +518,7 @@ for k in range(16):
 set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.1)])
 C.set_pattern(fx, 0, {0: 1})
 vm.mem[int(vm["LPAN"])] = -1
+vm["slider1"] = 0
 fx.exports = []
 press(g, vm, 605)
 e = fx.exports[0]
@@ -558,6 +559,82 @@ vm["ORIGMAX"] = int(2 * SR)
 g.frame(drops=["/music/long.wav"])
 C.ok(any("Only its first 2 seconds were heard." in t["text"] for t in g.texts) or g.has("Only its first 2 seconds were heard."), "A file longer than can be heard: its opening is, and the message says so")
 
+# audio nothing can be heard in leaves the loop alone: silence, and clicks
+# loud enough to be hits but that no sound fits
+SILENT = dict(nch=1, srate=SR, data=[0.0] * 8000)
+CLICKS = dict(nch=1, srate=SR, data=[0.5 if i % 1700 == 5 else 0.0 for i in range(8000)])
+fx, vm, g = fresh(files={"/music/silent.wav": SILENT, "/music/clicks.wav": CLICKS}, srate=SR)
+vm.mem[int(vm["PITCH"]) + 3] = 5
+vm["swing"] = 0.25
+vm["heard_bpm"] = 99
+
+
+def whole_loop():
+    out = []
+    for name, n in (("SND", 1024), ("PAT", 512), ("PITCH", 512), ("MUTE", 16), ("KEEP", 16), ("LVOL", 16), ("LPAN", 16), ("LWID", 16)):
+        out += list(vm.mem[int(vm[name]):int(vm[name]) + n])
+    return out + [vm[k] for k in ("steps", "loop_key", "loop_seed", "heard_bpm", "swing")]
+
+
+for s in range(16):
+    call(fx, "snd_tidy", s)            # (as every Undo does: a sine not in use gets the shortest fade)
+was = whole_loop()
+C.ok(sum(snd(fx, s)["used"] for s in range(16)) == 16, "(sixteen sounds to lose)")
+for name in ("silent", "clicks"):
+    g.frame(drops=[f"/music/{name}.wav"])
+    C.ok(whole_loop() == was, f"Dropping {name}.wav, where nothing can be heard, leaves the loop as it was: sounds, steps, notes, mixer, swing")
+    C.eq(vm["olen"], 0, "...with no original to play")
+    C.ok(g.has("your loop is as it was") or any("your loop is as it was" in t["text"] for t in g.texts), "...and says so")
+
+# Insert puts in the project what Play plays: at the Volume slider, and
+# with a closed and an open hat on one step
+
+
+def played_and_inserted(vol):
+    """The loop's second time round as the voices play it, and Insert Loop's."""
+    vm["slider1"] = vol
+    vm["tempo"] = 240
+    vm["aud_loop"] = 1
+    out = []
+    for i in range(125):               # twice round: 2 x 1 s at 8 kHz
+        out += fx.block(128)[0]
+    vm["aud_stop"] = 1
+    fx.block(128)
+    call(fx, "voice_kill")
+    fx.exports = []
+    call(fx, "do_action", vm["A_INSERT_LOOP"])
+    return np.array(out[8000:16000]), np.array(fx.exports[0]["data"][0::2])
+
+
+import numpy as np
+fx, vm, g = fresh(srate=8000.0)
+for k in range(16):
+    C.set_pattern(fx, k, {})
+    for m in ("LVOL", "LPAN", "LWID"):
+        vm.mem[int(vm[m]) + k] = 0
+vm["swing"] = 0
+set_snd(fx, 2, kind=vm["K_HAT"], f0=75, terms=[(1, 0.5, 0, 0.3)])
+set_snd(fx, 3, kind=vm["K_OPENHAT"], f0=50, terms=[(1, 0.5, 0, 0.3)])
+C.set_pattern(fx, 2, {0: 1, 8: 1})
+C.set_pattern(fx, 3, {0: 1, 4: 1})
+# (within 0.05: the voices' clock can round a step one sample later)
+live, put = played_and_inserted(0)
+C.eq(len(put), 8000, "Insert Loop at 240 BPM: a second")
+C.near(float(np.max(np.abs(live - put))), 0, 0.05, "A closed and an open hat on one step: Insert Loop is what Play Loop plays")
+vm.mem[int(vm["SND"]) + 3 * 64] = 0      # (empty, though it was a hat)
+live, put = played_and_inserted(0)
+C.near(float(np.max(np.abs(live - put))), 0, 0.05, "...and steps left in an empty lane stop nothing in either")
+vm.mem[int(vm["SND"]) + 3 * 64] = 1
+vm.mem[int(vm["SND"]) + 3 * 64 + 1] = vm["K_BELL"]
+live, put = played_and_inserted(0)
+C.near(float(np.max(np.abs(live - put))), 0, 0.05, "...and a hat and a bell in those lanes both ring, in both")
+live, put = played_and_inserted(-10)
+C.near(float(np.max(np.abs(put))) / float(np.max(np.abs(live))), 1, 0.02, "Insert Loop is as loud as Play Loop, at the Volume slider's -10 dB")
+vm["cur"] = 2
+fx.exports = []
+call(fx, "do_action", vm["A_INSERT_SOUND"])
+C.near(max(abs(v) for v in fx.exports[0]["data"]) / max(abs(v) for v in C.render(fx, 2, 0.3)), 10 ** (-10 / 20), 0.001, "Insert Sound too")
+
 # --------------------------------------------------------------------------
 # Menus, keys, Tab
 
@@ -578,11 +655,15 @@ gm.click("Dismiss")
 gm.menus = []
 gm.click("Edit")
 C.ok("Cmd+Z" in gm.menus[-1][0], "...and Cmd on a Mac")
+for i in range(16):
+    vm.mem[int(vm["PITCH"]) + i] = i % 5 - 2
+    vm.mem[int(vm["PITCH"]) + 16 + i] = 0
 g.menu_answer = pick("32 Steps (2 Bars)")
 g.click("Loop")
 g.menu_answer = None
 C.eq(vm["steps"], 32, "Loop > 32 Steps")
 C.eq(pattern(fx, 0)[16:], pattern(fx, 0)[:16], "...the second bar starts as a copy of the first")
+C.eq(C.notes(fx, 0)[16:], [float(i % 5 - 2) for i in range(16)], "...its notes too")
 g.frame()
 C.eq(sum(1 for c in controls(vm) if 1000 <= c["id"] < 1032), 32, "...and the lanes show 32 steps")
 g.menu_answer = pick("16 Steps (1 Bar)")
