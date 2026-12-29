@@ -72,6 +72,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/06bced0746f538d49b443e43e304d2ee5b94a72d/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.4.1" author="kallums" time="2026-12-29T22:24:47Z">
+        <changelog><![CDATA[Fixes. Some loops dropped on the window came back far too loud - a high ping and a kick, by up to 100 dB: what is heard now plays about as loud as it was. A file nothing can be heard in (silence, a few clicks) leaves your loop alone, where it used to wipe it. MIDI notes play exactly when they should, not up to a block early. Going to 32 steps copies the first bar's notes as well as its hits. Insert Loop and Insert Sound put in what you hear, at the Volume you hear it - at the usual -10 dB, 10 dB quieter than before; what is already in your projects doesn't change. A closed hat and an open hat stop each other in any lanes, and nothing else does: sounds heard into lanes 3 and 4 no longer cut each other off.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
