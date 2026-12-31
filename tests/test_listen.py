@@ -9,6 +9,8 @@ which step, and how close the whole comes (the match).
 
 import math
 
+import numpy as np
+
 import check as C
 from check import call, snd, set_snd, set_pattern, pattern, put_orig
 
@@ -241,6 +243,71 @@ C.eq([snd(fx, s)["used"] for s in range(4)], [1, 1, 1, 0], "The sounds heard fil
 C.eq([int(snd(fx, s)["kind"]) for s in range(3)], [K["KICK"], K["SNARE"], K["HAT"]], "...named a kick, a snare and a hi-hat")
 ms = call(fx, "match_score", SR)
 C.ok(ms >= 0.9, f"...matching the loop 90% or more ({ms:.3f})")
+
+# four sounds, none an open hat: the third and fourth heard (lanes 3 and 4)
+# ring on through each other
+clear_all()
+set_snd(fx, 0, f0=50, glide=4, gtime=0.04, terms=[(1, 1, 0.0015, 0.15)])
+set_snd(fx, 1, f0=200, glide=0.4, gtime=0.02, terms=[(1, 0.6, 0.001, 0.08)], noise=0.7, nctr=4000, nwid=2.5, natt=0.0005, ndec=0.08)
+set_snd(fx, 5, f0=880, terms=[(1, 0.6, 0.001, 1.2), (2.756, 0.3, 0.001, 0.8)])
+set_snd(fx, 6, f0=392, terms=[(1, 0.6, 0.001, 0.1), (2, 0.3, 0.001, 0.08), (3, 0.2, 0.001, 0.06)])
+for s, p in ((0, 0), (1, 4), (5, 8), (6, 12)):
+    set_pattern(fx, s, {p: 1})
+vm["steps"] = 16
+n = int(2 * SR)
+call(fx, "render_loop", int(vm["REN"]), n, SR, 0, 120, 1, -1)
+put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+C.eq(call(fx, "listen", SR, 100), 4, "A kick, a snare, a bell and a pluck: four sounds")
+C.eq([call(fx, "chokes", a, b) for a, b in ((2, 3), (3, 2))], [0, 0], "...and those in lanes 3 and 4 don't stop each other")
+
+# never much louder than the audio: a high ringing sound, then a kick. The
+# ping, tried at other notes, was fitted by its faint edges to the kick, and
+# came back up to 100 dB too loud
+PING = dict(f0=2500, terms=[(1, 0.5, 0.0005, 0.3)])
+SHORT = dict(f0=50, glide=4, gtime=0.04, terms=[(1, 1, 0.0015, 0.12)])
+
+
+def level(buf, n):
+    return math.sqrt(sum(v * v for v in vm.mem[buf:buf + n]) / n)
+
+
+# (the bell, with a louder kick coming in under it, is misread as rising
+# slowly: faint in its first 30 ms, it was turned up to make up, then
+# swelled to 11 dB too loud)
+BELL = dict(f0=880, terms=[(1, 0.1, 0.0005, 0.5), (2.756, 0.05, 0.0005, 0.5)])
+for name, first, a, b, within, match in (("ping", PING, 0, 8, 3, 0.92), ("quiet bell", BELL, 4, 6, 6, 0.87)):
+    clear_all()
+    set_snd(fx, 0, **first)
+    set_snd(fx, 1, **SHORT)
+    set_pattern(fx, 0, {a: 1})
+    set_pattern(fx, 1, {b: 1})
+    vm["steps"] = 16
+    n = int(2 * SR)
+    call(fx, "render_loop", int(vm["REN"]), n, SR, 0, 120, 1, -1)
+    put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
+    call(fx, "listen", SR, 100)
+    ms = call(fx, "match_score", SR)       # (leaves the loop as heard in REN)
+    db = 20 * math.log10(level(int(vm["REN"]), n) / level(int(vm["ORIG"]), n))
+    C.near(db, 0, within, f"A {name} on step {a + 1} and a kick on {b + 1}: heard as loud as they were, within {within} dB ({db:.1f})")
+    C.ok(ms >= match, f"...matching {match * 100:.0f}% or more ({ms:.3f})")
+    C.ok(all(snd(fx, s)["gain"] <= 4 for s in range(16)), "...no gain over what Undo and a project keep (4)")
+
+# a bell with a louder snare a step later, fitted poorly as one sound: held to
+# what is new, it has no hit at all. Heard roughly is better than not heard
+clear_all()
+n = int(2 * SR)
+t = np.arange(n) / SR
+F = np.fft.rfft(np.random.default_rng(10).normal(size=n))
+f = np.fft.rfftfreq(n, 1 / SR)
+F[(f < 1500) | (f > 7000)] = 0
+hiss = np.fft.irfft(F, n)
+snare = (0.6 * hiss / np.abs(hiss).max() + 0.5 * np.sin(2 * np.pi * 200 * t)) * np.exp(-t / 0.08)
+bell = 0.25 * (np.sin(2 * np.pi * 880 * t) + 0.5 * np.sin(2 * np.pi * 880 * 2.756 * t)) * np.exp(-t / 0.5)
+x = np.zeros(n)
+x[16000:] += bell[:n - 16000]
+x[20000:] += snare[:n - 20000]
+put_orig(fx, x.tolist())
+C.ok(call(fx, "listen", SR, 100) >= 1, "A bell and a louder snare just after it: something is heard")
 
 # two bars
 heard = hear_loop(110, bars=2, pats=[{0: 1, 10: 1, 16: 1, 26: 1, 30: 1}, {8: 1, 24: 1}, {i: 0.7 for i in range(0, 32, 4)}])

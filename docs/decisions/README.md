@@ -23,3 +23,6 @@ one that replaced it.
 | [0014](0014-fm-and-a-filter-in-the-equation.md) | FM and a filter in the equation, still closed form |
 | [0015](0015-listening-1-1.md) | Listening, 1.1: steadier hits, sounds told apart |
 | [0016](0016-the-window-in-eleven-themes.md) | The window in eleven themes, what changes fades, and no bar under a chosen button |
+| [0017](0017-insert-is-what-play-plays.md) | Insert puts in the project what Play plays |
+| [0018](0018-the-hats-stop-each-other-wherever-they-are.md) | The hats stop each other, wherever they are |
+| [0019](0019-heard-as-loud-as-it-was.md) | What is heard plays as loud as it was |

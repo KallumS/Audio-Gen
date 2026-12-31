@@ -129,6 +129,48 @@ C.ok(np.max(np.abs(y[-400:])) < 1e-6, "All Notes Off stops everything")
 vm["slider4"] = 0
 fx.run("slider")
 
+# each message at its own sample in the block, not at the block's start
+silence_all()
+set_snd(fx, 0, f0=200, terms=[(1, 0.5, 0, 0.5)])
+set_snd(fx, 1, f0=300, terms=[(1, 0.5, 0, 0.5)])
+
+
+def first(x):
+    return int(np.argmax(np.abs(np.array(x)) > 1e-9))
+
+
+l, r = fx.block(512, midi=[(480, 0x90, 36, 127)])
+C.eq(first(l), 481, "A note at sample 480 of a block of 512 starts there (a sine's first sample is 0)")
+silence_all()
+set_snd(fx, 0, f0=200, terms=[(1, 0.5, 0, 0.5)])
+want = np.array(C.render(fx, 0, 400 / SR))
+l, r = fx.block(512, midi=[(100, 0x90, 36, 127), (300, 0x90, 36, 127)])
+C.near(float(np.max(np.abs(np.array(l[100:300]) - want[:200]))), 0, 1e-9, "Two in one block: the first plays alone until the second")
+C.ok(max(abs(v) for v in l[:100]) < 1e-9, "...and nothing before it")
+C.near(l[400], want[100], 1e-9, "...then the second, from its own sample, the first stopped")
+vm["slider4"] = 1
+fx.run("slider")
+silence_all()
+set_snd(fx, 0, f0=220, terms=[(1, 0.5, 0, 30)])
+vm["cur"] = 0
+vm["slider2"] = 0
+l, r = fx.block(512, midi=[(100, 0x90, 57, 127), (200, 0x80, 57, 0)])
+C.ok(max(abs(v) for v in l[100:200]) > 0.4 and max(abs(v) for v in l[202:]) < 1e-9, "A note on and off in one block lasts from one to the other")
+fx.block(64, midi=[(200, 0x90, 57, 127)])
+l, r = fx.block(64)
+C.ok(max(abs(v) for v in l) > 0.4, "A note past its block's end isn't lost: it plays as the next begins")
+fx.block(64, midi=[(0, 0x80, 57, 0)])
+C.ok(max(abs(v) for v in run(0.05)) < 1e-9, "...and its note off stops it")
+# more in a block than there is room to keep waiting
+fx.midi_out = []
+fx.block(512, midi=[(0, 0x90, 57, 100)] + [(i, 0xB0, 1, i % 128) for i in range(1, 450)])
+C.ok(np.max(np.abs(run(0.05))) > 0.3, "450 messages in one block: the note among them is played")
+C.eq(len(fx.midi_out), 450, "...and all of them pass through")
+fx.block(64, midi=[(0, 0x80, 57, 0)])
+vm["slider2"] = 150
+vm["slider4"] = 0
+fx.run("slider")
+
 # MIDI and audio pass through
 fx.midi_out = []
 run(0.01, midi=[(3, 0x90, 70, 90)])
@@ -199,8 +241,8 @@ vm["aud_stop"] = 1
 run(0.05)
 C.ok(np.max(np.abs(x[int(2 * sd) + 100:int(2 * sd) + 400])) < 0.85, "The next hit of a sound stops the last one (no pile-up)")
 silence_all()
-set_snd(fx, 3, f0=300, terms=[(1, 0.8, 0, 30)])    # the open hat
-set_snd(fx, 2, f0=500, terms=[(1, 0.2, 0, 0.002)])  # the closed hat
+set_snd(fx, 3, kind=vm["K_OPENHAT"], f0=300, terms=[(1, 0.8, 0, 30)])
+set_snd(fx, 2, kind=vm["K_HAT"], f0=500, terms=[(1, 0.2, 0, 0.002)])
 set_pattern(fx, 3, {0: 1})
 set_pattern(fx, 2, {4: 1})
 vm["aud_loop"] = 1
@@ -208,16 +250,21 @@ x = run(1.0)
 vm["aud_stop"] = 1
 run(0.05)
 C.ok(np.max(np.abs(x[int(4 * sd) + 200:int(4 * sd) + 1200])) < 0.01, "The closed hat stops the open one (a choke group)")
-silence_all()
-set_snd(fx, 3, f0=300, terms=[(1, 0.8, 0, 30)])
-set_snd(fx, 4, f0=500, terms=[(1, 0.2, 0, 0.002)])
-set_pattern(fx, 3, {0: 1})
-set_pattern(fx, 4, {4: 1})
-vm["aud_loop"] = 1
-x = run(1.0)
-vm["aud_stop"] = 1
-run(0.05)
-C.ok(np.max(np.abs(x[int(4 * sd) + 200:int(4 * sd) + 1200])) > 0.5, "...but a sound outside the group doesn't")
+for ring, hit, stops, what in (((3, "K_OPENHAT"), (4, "K_CLAP"), False, "...but a sound that isn't a hat doesn't"),
+                               ((2, "K_BELL"), (3, "K_SNARE"), False, "Lanes 3 and 4 holding other sounds (as listening can fill them) don't stop each other"),
+                               ((9, "K_OPENHAT"), (1, "K_HAT"), True, "The hats stop each other in any lanes"),
+                               ((2, "K_HAT"), (3, "K_HAT"), False, "Two closed hats don't")):
+    silence_all()
+    set_snd(fx, ring[0], kind=vm[ring[1]], f0=300, terms=[(1, 0.8, 0, 30)])
+    set_snd(fx, hit[0], kind=vm[hit[1]], f0=500, terms=[(1, 0.2, 0, 0.002)])
+    set_pattern(fx, ring[0], {0: 1})
+    set_pattern(fx, hit[0], {4: 1})
+    vm["aud_loop"] = 1
+    x = run(0.65)
+    vm["aud_stop"] = 1
+    run(0.05)
+    after = np.max(np.abs(x[int(4 * sd) + 200:int(4 * sd) + 1200]))
+    C.ok(after < 0.01 if stops else after > 0.5, what)
 silence_all()
 set_snd(fx, 0, f0=200, terms=[(1, 0.8, 0, 0.05)])
 set_pattern(fx, 0, {0: 1, 4: 1, 8: 1, 12: 1})

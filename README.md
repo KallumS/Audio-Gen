@@ -131,7 +131,7 @@ Then it renders its equations where the hits were and tells you how close
 they come: "Heard “loop.wav” as 3 sounds on 16 steps, at 118.0 BPM: their
 equations match the original 92%". **Play Original** plays what it heard,
 to compare. The audio itself is not kept with the project - only the
-equations.
+equations. If nothing in it can be heard as a sound, your loop stays as it was.
 
 ![After listening to a drum loop: a kick, a snare and a hi-hat, with the kick's equation](docs/images/audio-gen-heard.png)
 
@@ -155,13 +155,13 @@ are heard as one sound.
 - **Loop with Project** (a slider): the loop plays in time with REAPER
   while the project plays.
 - **MIDI Plays**: **Pads** - notes 36 to 51 play the sixteen sounds, like a
-  pad sampler (choke groups as the loop's); or **Chosen Sound** - every
+  pad sampler (a closed and an open hat stop each other, as in the loop); or **Chosen Sound** - every
   note plays the chosen sound at its pitch, with the sustain pedal and
   **Release**.
 - **Insert Loop** puts the loop on this track as an audio item at the
   project's tempo, made seamless (it is rendered twice round and the second
   kept, so what rings over the end is heard at the start). **Insert Sound**
-  puts the chosen sound.
+  puts the chosen sound. Both go in as loud as they play, at **Volume**.
 - Click a step to put a hit on it or take it off; Shift-click for a soft
   one. **M** mutes a lane. **16 Steps** or **32 Steps** in the Loop menu.
 - **Notes** (1.1), under the lanes: the chosen lane's note on each step.
@@ -173,10 +173,13 @@ are heard as one sound.
   Width spreads its noise: at 100% each speaker has a noise of its own.
   Everything plays in stereo, and Insert Loop puts a stereo item.
 
-- **View → Theme**: the window in any of Kalibre's eleven colour themes:
+- **View → Theme**: the window in any of Kalibre's twenty colour themes:
   Midnight Yellow (as it always was), Violet Lime, Crimson Night, Obsidian,
-  Porcelain (the light one), Cobalt Flare, Emerald Glow, Ember Gold,
-  Frostbite, Copper Tide and Plum Gold.
+  Silver Lagoon, Cobalt Flare, Emerald Glow, Ember Gold, Frostbite, Copper
+  Tide, Plum Gold, Pebble Lemon, Graphite Tangerine, Gunmetal Blue, Slate
+  Mint, Ink Azure, Chalk Apricot, Concrete Green, Steel Turquoise and Linen
+  Meadow. Silver Lagoon, Pebble Lemon, Chalk Apricot, Concrete Green and Linen
+  Meadow are the light ones.
 - What a click changes in the window passes from how it was to how it is,
   instead of jumping. **Fades** in the same menu turns them off.
 
@@ -213,14 +216,15 @@ proved to bite.
 
 The tests run the real effect outside REAPER, in the EEL2 interpreter
 written for Audio Drawer: `tools/test.sh` (Python 3 with numpy and Pillow),
-667 checks.
+796 checks.
 
 ## Status
 
-Version 1.1.1. It has passed every test outside REAPER, and loads and plays
+Version 1.4.1. It has passed every test outside REAPER, and loads and plays
 in REAPER's own EEL2 as Kalibre runs it, but has not yet been run inside
 REAPER: if anything doesn't load or behave as described here,
-that is the first thing to fix. Projects saved with 1.0 open in 1.1.
+that is the first thing to fix. Projects saved with 1.0 open in it.
+Kalibre's themes and what a click changes fading came in 1.2 (22 December 2026), and its twenty themes in 1.4 (28 December). 1.4.1 (29 December) fixes MIDI timing, Insert's level, a loop lost to a silent file, sounds heard in a recording cutting each other off, and some coming back far too loud.
 
 ## Licence
 

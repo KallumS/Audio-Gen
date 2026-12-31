@@ -56,7 +56,8 @@ C.eq(roles[:6], [K["KICK"], K["SNARE"], K["HAT"], K["OPENHAT"], K["CLAP"], K["RI
 C.eq(roles[6:9], [K["TOM"]] * 3, "Three toms")
 C.eq(roles[9:12], [K["CYMBAL"], K["SHAKER"], K["COWBELL"]], "Cymbal, shaker, cowbell")
 C.eq(roles[12], K["BASS"], "Lane 13 the bass")
-C.ok(vm.mem[int(vm["CHOKE"]) + 2] == vm.mem[int(vm["CHOKE"]) + 3] != 0, "The closed and open hats share a choke group")
+C.eq((call(fx, "chokes", 2, 3), call(fx, "chokes", 3, 2)), (1, 1), "The closed and open hats stop each other")
+C.eq([(a, b) for a in range(16) for b in range(16) if a != b and call(fx, "chokes", a, b)], [(2, 3), (3, 2)], "...and no other two lanes of the kit do")
 
 # over many numbers: kick and snare always play, others rest now and then,
 # never all sixteen

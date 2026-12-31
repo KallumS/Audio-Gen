@@ -15,13 +15,15 @@ gfx_getchar), files dropped, and the answer to each popup menu.
 import os
 from PIL import Image, ImageDraw, ImageFont
 
-FONT_DIRS = ["/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/dejavu"]
+FONT_DIRS = ["/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/dejavu",
+             "/System/Library/Fonts/Supplemental"]   # a Mac's Arial: Liberation Sans's widths
 
 
 def _font_file(bold=False):
     for d in FONT_DIRS:
         for n in (("LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf"),
-                  ("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf")):
+                  ("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"),
+                  ("Arial Bold.ttf" if bold else "Arial.ttf")):
             p = os.path.join(d, n)
             if os.path.exists(p):
                 return p

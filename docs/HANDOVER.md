@@ -13,13 +13,12 @@ dropped on the window is turned into the equations that come closest. I'm
 a musician, not a programmer, so please explain everything in musical
 terms, with numbers you've measured.
 
-Where we are: **version 1.1.1** (1.1: each step's note, swing, a mixer per
+Where we are: **version 1.4.1** (1.1: each step's note, swing, a mixer per
 lane and stereo, FM and a filter in the equation, longer listening; 1.1.1:
-it loads in REAPER's EEL2 - 1.1 had a function calling itself), published
-in `index.xml` (on the branch
-`ccr-3c3b2cc7-zvotkt` until I merge it). It follows the house style of my
+it loads in REAPER's EEL2 - 1.1 had a function calling itself; 1.2: Kalibre's themes, and fades; 1.4:
+twenty themes; 1.4.1: fixes from a review), published in `index.xml` on `main`. It follows the house style of my
 Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
-outside REAPER (667 checks), and loads, plays and listens in REAPER's own
+outside REAPER (796 checks), and loads, plays and listens in REAPER's own
 EEL2 as my DAW Kalibre runs it, but has **not been opened in REAPER itself
 yet** - if I report what happens when I load it, start there. The chat so
 far is in `docs/Audio Gen backup 081226.odt` (the first day's alone in

@@ -24,7 +24,7 @@ index pinned to commits. When in doubt, do what Audio Drawer does.
 | `effects/ag_ui.jsfx-inc` | The window: colours, `px()`, `button`, `ui_slider`, menus, keys, the lanes and steps, the wave, the equation's lines and sliders, the message, import and capture, Insert in Project. |
 | `tests/eel.py`, `tests/gfx_mock.py` | The EEL2 interpreter and `@gfx` mock, from Audio Drawer and EQ Drawer (0002). |
 | `tests/check.py` | `ok`, `eq`, `near`, `ratio`, `done`; `load`, `call`, `snd`, `set_snd`, `pattern`, `set_pattern`, `put_orig`, `render`. |
-| `tools/test.sh` | The case check, then every suite. |
+| `tools/test.sh` | The case check, then every suite, all at once; ends with 1 if any fails, crashes or is missing. |
 | `tools/case_check.py` | EQ Drawer's: names that differ only in case (EEL2 ignores case). |
 | `tools/bite.sh` | Breaks the code on purpose in a copy and runs a suite. |
 | `tools/shot.py` | The README's screenshots, at 200%. |
@@ -55,7 +55,7 @@ The ones that bit here:
   parameters and locals are shared storage. The voices have their own copy
   of the noise filter's design and of a sound's length (`vx_len`) rather
   than calling ag_eq's; the window and the voices share only the sounds,
-  the pattern, `steps`, `cur`, `MUTE`, `CHOKE` and the `aud_` requests.
+  the pattern, `steps`, `cur`, `MUTE` and the `aud_` requests.
 - `str_setlen` isn't in the interpreter; nothing here needs it.
 - No exponents in numbers (`10^-12`, never `1e-12`).
 
@@ -65,15 +65,15 @@ The ones that bit here:
 | --- | --- | --- |
 | `SND` | 0 | sixteen sounds, `SNDW` (64) fields each |
 | `PAT` | 1024 | the pattern: `STEPMAX` (32) velocities a sound |
-| `WANT`, `KEEP`, `MUTE`, `CHOKE`, `EQLT`, `LVOL`, `LPAN`, `LWID` | 1600.. | 16 each |
+| `WANT`, `KEEP`, `MUTE`, (16 spare), `EQLT`, `LVOL`, `LPAN`, `LWID` | 1600.. | 16 each |
 | `PITCH` | 2048 | each step's note, semitones: 512 |
-| `VOX` | 135168 | 24 voices of 48, then `LANEG` (each lane's gains, a block's) |
+| `VOX` | 135168 | 24 voices of 48, then `LANEG` (each lane's gains, a block's) and `EVQ` (a block's MIDI, 200 messages of 4) |
 | `HITS` (1024), `PEAKS` (+ clusters), `FTAB` | 137216.. | listening's tables |
 | `FFTA`, `FFTB` | 196608, 262144 | on 65536 boundaries |
 | `MAG`, `MAG2`, `TRACK`, `ENV`, `DISP`, `PREP`, `MAGN` | 327680.. | |
 | `TMP` | 1048576 | reading a file |
 | `REN` | 2097152 | renders (2^21: a stereo loop, twice round) |
-| `HIST` | 4194304 | 64 snapshots of 4096 |
+| `HIST` | 4194304 | 64 snapshots of 4096, then `BEFORE`: the loop as it was before listening |
 | `UIMEM` | 7864320 | the window's: `CTL`, `CTLP`, `MENUACT` |
 | `ORIG`, `SIDE` | 8388608, 12582912 | the audio listened to, its middle and side, 2^22 samples each (87 s at 48 kHz) |
 
@@ -166,7 +166,9 @@ pitched kind's note is always from the loop's minor pentatonic
    hits; each sound's loudest is 1, its height goes in its gain. A pitched
    sound's note at each step first (`TONAL`, `NOFF`): every note an octave
    either way scored by the new energy where its sines would be; its bands
-   moved by the note (4.5 semitones a band).
+   moved by the note (4.5 semitones a band), and hit no harder than what is
+   new where it is then loudest; no sound higher than the audio was while it
+   played (0019).
 7. `hear_pan`: what is new at a sound's hits, left (`ORIG + SIDE`)
    against right, bin by bin; its gain put back by the pan.
 8. The sounds heard fill the first lanes with their notes and pans;
@@ -208,10 +210,10 @@ AUDIO_GEN_SAY=1 python3 tests/test_eq.py    # passing checks too
 
 | | |
 | --- | --- |
-| `test_eq.py` (125) | A loop is a number; keep; the kit's lanes, rests, choke; every kind as calculated (Bessel modes, bells, bars, tine, cowbell, missing harmonics, the decay law against Instrument Creator's formula); patterns; Euclid; Vary; the history; the closed form measured (height, pitch, e^(-t/D), rise, ratio, the fall, no aliasing); the noise's loudness and band edges; lengths; tidying; the equation's text. 1.1: FM against Bessel's J1(2)/J0(2), the index's fade, the filter's resonance and slope and sweep, FM and filters from Generate (never drums, their own stream), notes in the key, the history's notes, mixer and swing, stereo pan and width. |
-| `test_voice.py` (56) | Voices = closed form; pads; chosen sound at pitch; release, sustain, All Notes Off; MIDI and audio through; the loop's timing, tempo, velocity, stop; with the project; choke groups; mute; volume; capture; what a project keeps. 1.1: voices = closed form with FM and a sweeping filter, both sides; lane volume and pan; width; step notes; swing; the original in stereo; capture's side; a project's notes, mixer and swing; a 1.0 project opens. |
-| `test_listen.py` (140) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 32 kHz, about four minutes. |
-| `test_ui.py` (346) | Apple's HIG on every state and size; lanes, steps, mute, playhead; Generate, Keep, Makes, Vary; the equation's lines and sliders, Holds, one step a drag; Play, Stop, Insert; dropping audio, warnings, capture; menus, Cmd and Ctrl, steps, text size, keys, Tab, Return, Esc. 1.1: the notes row, its menu and wheel, Swing, the mixer (Centre, not edited), Add FM and Add Filter and their sliders, Remove, HIG on those states and small windows, stereo Insert with pan, mute and notes, a stereo file, a file too long. |
+| `test_eq.py` (126) | A loop is a number; keep; the kit's lanes, rests, choke; every kind as calculated (Bessel modes, bells, bars, tine, cowbell, missing harmonics, the decay law against Instrument Creator's formula); patterns; Euclid; Vary; the history; the closed form measured (height, pitch, e^(-t/D), rise, ratio, the fall, no aliasing); the noise's loudness and band edges; lengths; tidying; the equation's text. 1.1: FM against Bessel's J1(2)/J0(2), the index's fade, the filter's resonance and slope and sweep, FM and filters from Generate (never drums, their own stream), notes in the key, the history's notes, mixer and swing, stereo pan and width. |
+| `test_voice.py` (68) | Voices = closed form; pads; chosen sound at pitch; release, sustain, All Notes Off; MIDI and audio through; the loop's timing, tempo, velocity, stop; with the project; choke groups; mute; volume; capture; what a project keeps. 1.1: voices = closed form with FM and a sweeping filter, both sides; lane volume and pan; width; step notes; swing; the original in stereo; capture's side; a project's notes, mixer and swing; a 1.0 project opens. 1.4.1: each MIDI message at its own sample. |
+| `test_listen.py` (149) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 32 kHz, about four minutes. |
+| `test_ui.py` (360) | Apple's HIG on every state and size; lanes, steps, mute, playhead; Generate, Keep, Makes, Vary; the equation's lines and sliders, Holds, one step a drag; Play, Stop, Insert; dropping audio, warnings, capture; menus, Cmd and Ctrl, steps, text size, keys, Tab, Return, Esc. 1.1: the notes row, its menu and wheel, Swing, the mixer (Centre, not edited), Add FM and Add Filter and their sliders, Remove, HIG on those states and small windows, stereo Insert with pan, mute and notes, a stereo file, a file too long. 1.4.1: audio nothing is heard in leaves the loop; Insert is what Play plays (Volume, chokes on one step); 32 Steps copies the notes. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
 new)"`). 1.0: 63 sabotages; 1.1: 35 more - two misses were safeguards a
@@ -259,6 +261,17 @@ push. Never edit a published `<version>`. Don't rename `Audio Gen.jsfx`.
   again): it let a function call itself, and 1.1 passed 667 checks here and
   didn't load anywhere else. Kalibre, which runs REAPER's own EEL2, caught
   it the first time it opened Audio Gen.
+- **A rule about a sound goes by its kind, not its lane**: listening fills
+  the lanes in its own order (0018). `chokes` (ag_listen) and `voice_choke`
+  are two copies of one rule: change both.
+- **A least-squares fit has no idea what is loud**: a sound matched by its
+  faint edges is turned up without limit. Hold it to what the audio had (0019).
+- **A pipe's exit code is its last command's**: `suite | tail -1` in
+  `tools/test.sh` hid every failure until 1.4.1.
+- **`midirecv`'s offset is when the message is due**: `@block` only queues
+  MIDI (`EVQ`); `voice_tick` plays it at its sample.
+- **Listening writes over the loop**: `do_listen` keeps it in `BEFORE` and
+  puts it back when nothing is heard. Hits found don't mean a sound was.
 - **A filter's delay bends a fall**: a four-pole high-pass so close under
   a deep kick distorted its cycle lengths; it is used only when a lower
   sound rings.
@@ -271,14 +284,15 @@ dropped loop there (Kalibre's tests); maxmem of 16 million is fine there.
 **Left open**: a kick and a bass struck together on the same steps are
 heard as one sound (brightness and noisiness don't tell them apart; their
 fall would). Swung hats on every sixteenth match about 75%: 90 ms is
-little to read a hat's fade from. Listening doesn't fit FM or a filter
+little to read a hat's fade from. A sound with a louder one coming in under
+it can be misread as rising slowly. Listening doesn't fit FM or a filter
 (it writes what it hears as plain sines). Not yet opened in REAPER itself
 (only in its EEL2, through Kalibre): the window's drawing (LICE) and
 REAPER's handling of keys are unchecked.
 
 ## Themes and fades
 
-The window is drawn in one of eleven themes, chosen in View → Theme (0016),
+The window is drawn in one of twenty themes, chosen in View → Theme (0016),
 and what a click changes fades. The `kt_…` functions hold both. Colours stay
 written in the house scheme and are turned as they're set, so **every new
 `gfx_set` or `gfx_r = …` goes through the function that ends with
