@@ -15,11 +15,14 @@ turns = []
 for line in open(src):
     d = json.loads(line)
     t = d.get("type")
-    if t == "user" and not d.get("isMeta"):
+    # (nor the summary a long chat is carried on from, nor a finished command's note)
+    if t == "user" and not d.get("isMeta") and not d.get("isCompactSummary") \
+            and (d.get("origin") or {}).get("kind", "human") == "human":
         m = d["message"]["content"]
         texts = [m] if isinstance(m, str) else [c["text"] for c in m if c.get("type") == "text"]
         for x in texts:
             x = re.sub(r"<system-reminder>.*?</system-reminder>", "", x, flags=re.S).strip()
+            x = re.sub(r"</?pasted_content[^>]*>\n?", "", x)
             if x:
                 turns.append(("You", x))
     elif t == "assistant":

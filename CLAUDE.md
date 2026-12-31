@@ -25,6 +25,7 @@ index pinned to commits. When in doubt, do what Audio Drawer does.
 | `tests/eel.py`, `tests/gfx_mock.py` | The EEL2 interpreter and `@gfx` mock, from Audio Drawer and EQ Drawer (0002). |
 | `tests/check.py` | `ok`, `eq`, `near`, `ratio`, `done`; `load`, `call`, `snd`, `set_snd`, `pattern`, `set_pattern`, `put_orig`, `render`. |
 | `tools/test.sh` | The case check, then every suite, all at once; ends with 1 if any fails, crashes or is missing. |
+| `.github/workflows/check.yml` | GitHub runs `tools/test.sh` on every pull request and every push to `main`. |
 | `tools/case_check.py` | EQ Drawer's: names that differ only in case (EEL2 ignores case). |
 | `tools/bite.sh` | Breaks the code on purpose in a copy and runs a suite. |
 | `tools/shot.py` | The README's screenshots, at 200%. |

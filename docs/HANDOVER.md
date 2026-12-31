@@ -20,13 +20,17 @@ twenty themes; 1.4.1: fixes from a review), published in `index.xml` on `main`. 
 Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
 outside REAPER (796 checks), and loads, plays and listens in REAPER's own
 EEL2 as my DAW Kalibre runs it, but has **not been opened in REAPER itself
-yet** - if I report what happens when I load it, start there. The chat so
-far is in `docs/Audio Gen backup 081226.odt` (the first day's alone in
-`docs/Audio Gen backup 041226.odt`).
+yet** - if I report what happens when I load it, start there. Kalibre has
+1.4.1 since its 1.1.6. GitHub runs the tests on every pull request and every
+push to `main`. The latest chat is in `docs/Audio Gen backup 311226.odt`; the
+ones before are `081226` and `041226`.
 
 What I've said I want next, or what was left open (see CLAUDE.md's last
 section): a kick and a bass struck together on the same steps are heard as
-one sound; swung hats on every sixteenth match about 75%.
+one sound; swung hats on every sixteenth match about 75%; some loops come back
+more than 6 dB too quiet (21 of 160 made to test); a bell with a louder snare
+just after it is sometimes not heard. From the review, not started: a loop's
+number typed in, and separate scores for the match.
 
 Before you change anything, please:
 
