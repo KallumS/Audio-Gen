@@ -257,6 +257,70 @@ C.ok(vm["loop_seed"] != seed, "Generate makes a new loop from a new number")
 C.ok(vm.getstr(int(call(fx, "undo_name"))).startswith("Generate "), "...one step of the history, named with its number")
 g.frame()
 C.ok(any(t["text"].startswith(f"Loop {int(vm['loop_seed'])}, in ") for t in g.texts), "The loop's number and key are shown")
+
+# A loop by its number
+
+
+def everything():
+    out = []
+    for name, n in (("SND", 1024), ("PAT", 512), ("PITCH", 512)):
+        out += list(vm.mem[int(vm[name]):int(vm[name]) + n])
+    return out + [vm["steps"], vm["loop_key"], vm["loop_seed"]]
+
+
+def typed(*cs):
+    g.key(*[key(c) for c in cs])
+
+
+liked, liked_n = everything(), int(vm["loop_seed"])
+press(g, vm, 600)
+press(g, vm, 601)
+C.ok(everything() != liked, "(another loop, and a sound of it varied)")
+was, was_cur = everything(), vm["cur"]
+press(g, vm, 607)
+g.frame()
+C.ok(vm["num_on"] == 1 and any("Return" in t["text"] for t in g.texts), "Loop Number: says to type one and press Return")
+typed("g", "v", "3", "[", " ")
+C.eq((everything(), vm["cur"]), (was, was_cur), "While it's typed, digits choose no sound and letters do nothing")
+C.ok(g.has("Loop 3|"), "...the button shows what is typed")
+g.key(8, 8)
+C.ok(g.has("Loop |"), "Backspace takes a digit away, and stops at none")
+typed(*str(liked_n))
+g.key(13)
+C.ok(everything() == liked, f"Return makes loop {liked_n} again: every sound, step and note")
+C.eq(vm["num_on"], 0, "...and typing is over")
+C.eq(vm.getstr(int(call(fx, "undo_name"))), f"Loop {liked_n}", "...one step of the history, named with its number")
+C.ok(any(f"Loop {liked_n}, in " in t["text"] for t in g.texts), "...and says which loop it is")
+g.key(key("n"))
+typed("9", "9", "9", "9", "9", "9")
+C.eq(vm["num_v"], 99999, "N does the same; no number past 99999 can be typed")
+g.key(27)
+C.ok(everything() == liked and vm["num_on"] == 0 and vm["msg_on"] == 0, "Esc leaves the loop as it is, and its message goes")
+g.key(key("n"))
+g.key(13)
+C.ok(everything() == liked and vm["num_on"] == 0, "Return with nothing typed changes nothing")
+g.key(key("n"))
+typed("0")
+C.eq(vm["num_v"], 0, "0 is no loop's number")
+typed("4")
+seed = vm["loop_seed"]
+press(g, vm, 600)
+C.ok(vm["num_on"] == 0 and vm["loop_seed"] not in (4, seed), "A click on Generate while typing generates, and ends typing")
+g.menu_answer = pick("Loop Number…")
+g.click("Loop")
+g.menu_answer = None
+C.eq(vm["num_on"], 1, "Loop > Loop Number… starts it too")
+g.key(9)
+C.eq(vm["num_on"], 0, "Tab ends typing")
+g.key(27)
+vm.mem[int(vm["KEEP"])] = 1
+kept = snd(fx, 0)
+g.key(key("n"))
+typed(*str(liked_n))
+g.key(13)
+C.ok(snd(fx, 0) == kept and any("keep" in t["text"] for t in g.texts), "A kept sound stays, and the message says so")
+vm.mem[int(vm["KEEP"])] = 0
+
 press(g, vm, 100)
 s0 = snd(fx, 0)
 g.key(key("k"))
@@ -379,7 +443,10 @@ C.ok(any(t["text"].startswith("Insert works when Audio Gen is on a track") for t
 SR = 16000.0
 loop = wav(2.0, SR, lambda t: (math.sin(2 * math.pi * 60 * t) * math.exp(-(t % 0.5) / 0.1) if (t % 0.5) < 0.45 else 0.0))
 fx, vm, g = fresh(files={"/music/beat.wav": loop, "/music/notes.txt": dict(nch=0, srate=0, data=[])}, srate=SR)
+g.key(key("m"))
+C.eq(vm.mem[int(vm["MUTE"])], 1, "(the first lane muted)")
 g.frame(drops=["/music/beat.wav"])
+C.eq(vm.mem[int(vm["MUTE"])], 0, "A lane muted before listening plays what was heard in it")
 C.ok(vm["olen"] > 0, "A file dropped on the window is listened to")
 C.ok(any(t["text"].startswith("Heard “beat.wav”") for t in g.texts), "...and says what it heard")
 C.ok(g.has("Play Original"), "Play Original appears, to compare")
@@ -387,7 +454,16 @@ C.eq(vm.getstr(int(call(fx, "undo_name"))), "Listen", "Listening is one step of 
 C.ok(snd(fx, 0)["src"] == 1, "The first lane is the sound heard")
 g.frame()
 C.ok(g.has("16  Empty"), "Lanes nothing was heard for say they are empty")
-C.ok(any("match what was heard" in t["text"] for t in g.texts), "The status says how close the equations come")
+C.ok(any(", matching " in t["text"] for t in g.texts), "The status says how close the equations come")
+said = " ".join(t["text"] for t in g.texts)
+C.ok(": rhythm " in said and ", tone " in said, "...in parts: the rhythm, the tone")
+C.ok("stereo " not in said, "...and nothing of the stereo, as both its sides are the same")
+call(fx, "do_action", vm["A_UNDO"])
+g.frame()
+C.ok(not any(", matching " in t["text"] for t in g.texts), "Undo: the loop from before says nothing of a match")
+call(fx, "do_action", vm["A_REDO"])
+g.frame()
+C.ok(any(", matching " in t["text"] for t in g.texts), "...and Redo says it again")
 hig(fx, "After listening")
 press(g, vm, 604)
 fx.block(64)
@@ -507,6 +583,12 @@ for w, h, t in ((800, 600, 1), (640, 480, 2)):
     g.w, g.h = w, h
     g.frame()
     hig(fx, f"1.1's controls, {w}x{h} at {int(t * 100)}%")
+C.ok(g.has("Generate") and not g.has("Loop Number…"), "A window too short for another row leaves Loop Number to the menu and N")
+g.key(key("n"))
+g.key(key("4"), key("2"))
+C.ok(g.has("Loop 42|") and not g.has("Generate"), "...what is typed shows where Generate was")
+g.key(27)
+C.ok(g.has("Generate"), "...and Esc brings Generate back")
 g.w, g.h = 1100, 1080
 vm["ui_text"] = 1
 

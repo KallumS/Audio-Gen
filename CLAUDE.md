@@ -20,7 +20,7 @@ index pinned to commits. When in doubt, do what Audio Drawer does.
 | `effects/Audio Gen.jsfx` | The effect: sliders (Volume, Release, Loop with Project, MIDI Plays), `@init`, `@block`, `@sample` (stereo: `vo_l`, `vo_r`), `@gfx`, `@serialize` (version 2; reads 1.0's). Joins the four below. |
 | `effects/ag_eq.jsfx-inc` | The equation: the memory map, a sound's fields, the dice (Park-Miller), the kinds (`gen_*`), the lanes (`lane_role`, `lane_chance`), the pattern (`gen_bar`, Euclid), `gen_loop`, Vary, the history, the closed form (`eq_tonal`, `noise_coefs`, `snd_render_add`), the equation as text (`eq_text`). **No `gfx_`, no `spl`.** |
 | `effects/ag_voice.jsfx-inc` | The voices: 24, the equation worked out sample by sample; MIDI (pads or the chosen sound), the loop's clock, choke groups, mute, capture. **No `gfx_`; calls nothing the window calls.** |
-| `effects/ag_listen.jsfx-inc` | Listening: hits, the grid, grouping, the fit (`fit_sound`, `fit_glide`, `find_peaks`, `fit_line`), merging the same sound, least-squares steps (`step_hits`), `render_loop`, `match_score`. **No `gfx_`, no `spl`.** |
+| `effects/ag_listen.jsfx-inc` | Listening: hits, the grid, grouping, the fit (`fit_sound`, `fit_glide`, `find_peaks`, `fit_line`), merging the same sound, least-squares steps (`step_hits`), `render_loop`, `match_score`, `match_parts` (0021). **No `gfx_`, no `spl`.** |
 | `effects/ag_ui.jsfx-inc` | The window: colours, `px()`, `button`, `ui_slider`, menus, keys, the lanes and steps, the wave, the equation's lines and sliders, the message, import and capture, Insert in Project. |
 | `tests/eel.py`, `tests/gfx_mock.py` | The EEL2 interpreter and `@gfx` mock, from Audio Drawer and EQ Drawer (0002). |
 | `tests/check.py` | `ok`, `eq`, `near`, `ratio`, `done`; `load`, `call`, `snd`, `set_snd`, `pattern`, `set_pattern`, `put_orig`, `render`. |
@@ -213,8 +213,8 @@ AUDIO_GEN_SAY=1 python3 tests/test_eq.py    # passing checks too
 | --- | --- |
 | `test_eq.py` (126) | A loop is a number; keep; the kit's lanes, rests, choke; every kind as calculated (Bessel modes, bells, bars, tine, cowbell, missing harmonics, the decay law against Instrument Creator's formula); patterns; Euclid; Vary; the history; the closed form measured (height, pitch, e^(-t/D), rise, ratio, the fall, no aliasing); the noise's loudness and band edges; lengths; tidying; the equation's text. 1.1: FM against Bessel's J1(2)/J0(2), the index's fade, the filter's resonance and slope and sweep, FM and filters from Generate (never drums, their own stream), notes in the key, the history's notes, mixer and swing, stereo pan and width. |
 | `test_voice.py` (68) | Voices = closed form; pads; chosen sound at pitch; release, sustain, All Notes Off; MIDI and audio through; the loop's timing, tempo, velocity, stop; with the project; choke groups; mute; volume; capture; what a project keeps. 1.1: voices = closed form with FM and a sweeping filter, both sides; lane volume and pan; width; step notes; swing; the original in stereo; capture's side; a project's notes, mixer and swing; a 1.0 project opens. 1.4.1: each MIDI message at its own sample. |
-| `test_listen.py` (149) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 32 kHz, about four minutes. |
-| `test_ui.py` (360) | Apple's HIG on every state and size; lanes, steps, mute, playhead; Generate, Keep, Makes, Vary; the equation's lines and sliders, Holds, one step a drag; Play, Stop, Insert; dropping audio, warnings, capture; menus, Cmd and Ctrl, steps, text size, keys, Tab, Return, Esc. 1.1: the notes row, its menu and wheel, Swing, the mixer (Centre, not edited), Add FM and Add Filter and their sliders, Remove, HIG on those states and small windows, stereo Insert with pan, mute and notes, a stereo file, a file too long. 1.4.1: audio nothing is heard in leaves the loop; Insert is what Play plays (Volume, chokes on one step); 32 Steps copies the notes. |
+| `test_listen.py` (162) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 1.5: the match in parts, one thing changed at a time. 32 kHz, about four minutes. |
+| `test_ui.py` (386) | Apple's HIG on every state and size; lanes, steps, mute, playhead; Generate, Keep, Makes, Vary; the equation's lines and sliders, Holds, one step a drag; Play, Stop, Insert; dropping audio, warnings, capture; menus, Cmd and Ctrl, steps, text size, keys, Tab, Return, Esc. 1.1: the notes row, its menu and wheel, Swing, the mixer (Centre, not edited), Add FM and Add Filter and their sliders, Remove, HIG on those states and small windows, stereo Insert with pan, mute and notes, a stereo file, a file too long. 1.4.1: audio nothing is heard in leaves the loop; Insert is what Play plays (Volume, chokes on one step); 32 Steps copies the notes. 1.5: a loop by its number, typed; a muted lane plays what is heard; the match goes and comes with Undo and Redo. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
 new)"`). 1.0: 63 sabotages; 1.1: 35 more - two misses were safeguards a
@@ -267,6 +267,13 @@ push. Never edit a published `<version>`. Don't rename `Audio Gen.jsfx`.
   are two copies of one rule: change both.
 - **A least-squares fit has no idea what is loud**: a sound matched by its
   faint edges is turned up without limit. Hold it to what the audio had (0019).
+- **Every message goes through `say`, and `say` ends typing a loop's number**
+  (0020): `num_on` is only ever on under its own message.
+- **A line more in the message or the status is a lane fewer in the window**:
+  `test_ui` looks for lane 16 after listening.
+- **A score that a wrong loop does well in says nothing**: before trusting
+  one, score the loop against itself, against one thing changed, and against
+  another loop (0021).
 - **A pipe's exit code is its last command's**: `suite | tail -1` in
   `tools/test.sh` hid every failure until 1.4.1.
 - **`midirecv`'s offset is when the message is due**: `@block` only queues

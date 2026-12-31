@@ -900,6 +900,198 @@ function match_score(sr) local(N, j, nf, k, da, db, d, w, sw, sc, ea, i, mlen)
   );
   sw > 0 ? sc / sw : 0;
 );
+
+// The match in parts, each from 0 to 1, or -1 where there is nothing to
+// compare (no steady pitch; a mono recording; one hit has no rhythm). The
+// loop as it plays, in stereo, against the first ten seconds.
+// - heard_rhythm: when things start. How much newly sounds every 10 ms, in
+//   four wide bands, each curve as shares of its whole, smoothed over
+//   20 ms either way: how far the two overlap, 0 being no better than the
+//   same two put together anyhow.
+// - heard_pitch: which notes ring. In frames of a third of a second, what
+//   stands out of its surroundings, semitone by semitone from A1: the
+//   angle between the two, a semitone away counting for little.
+// - heard_tone: the balance of low and high over the whole, 24 bands,
+//   whatever its loudness: 12 dB out is 0.
+// - heard_stereo: each band's place, left to right, and how wide it is.
+function part_frame(from, len, stereo, pos, N, dst, sr) local(i, w, x, b)
+(
+  // the middle in FFTA, the side in FFTB
+  i = 0;
+  while (i < N) (
+    w = 0.5 - 0.5 * cos(2 * $pi * i / N);
+    x = pos + i;
+    x >= 0 && x < len ? (
+      stereo ? (
+        FFTA[2 * i] = w * 0.5 * (from[2 * x] + from[2 * x + 1]); FFTB[2 * i] = w * 0.5 * (from[2 * x] - from[2 * x + 1]);
+      ) : ( FFTA[2 * i] = w * from[x]; FFTB[2 * i] = w * SIDE[x]; );
+    ) : ( FFTA[2 * i] = 0; FFTB[2 * i] = 0; );
+    FFTA[2 * i + 1] = 0; FFTB[2 * i + 1] = 0;
+    i += 1;
+  );
+  fft(FFTA, N); fft_permute(FFTA, N);
+  fft(FFTB, N); fft_permute(FFTB, N);
+  // each band's middle, side, and left less right (4 re(M S*)), added up
+  i = 0; b = 1;
+  while (i < 24) (
+    x = min(N / 2, ceil(40 * 2 ^ ((i + 1) * 0.375) * N / sr));
+    while (b < x) (
+      dst[i] += pw(FFTA, b);
+      dst[24 + i] += pw(FFTB, b);
+      dst[48 + i] += 2 * (FFTA[2 * b] * FFTB[2 * b] + FFTA[2 * b + 1] * FFTB[2 * b + 1]);
+      b += 1;
+    );
+    i += 1;
+  );
+);
+
+// What stands out in FFTA, semitone by semitone from 55 Hz, 64 of them, into
+// dst. Returns how much of it all that is.
+function part_notes(N, sr, dst) local(m, b, lo, hi, around, all, out, A)
+(
+  A = dst + 64;
+  all = 0; m = 0;
+  while (m < 64) (
+    lo = max(1, floor(55 * 2 ^ ((m - 0.5) / 12) * N / sr + 0.5)); hi = max(lo + 1, floor(55 * 2 ^ ((m + 0.5) / 12) * N / sr + 0.5));
+    A[m] = 0; b = lo; while (b < min(hi, N / 2)) ( A[m] += pw(FFTA, b); b += 1; );
+    A[m] = sqrt(A[m]); all += A[m];
+    m += 1;
+  );
+  out = 0; m = 0;
+  while (m < 64) (
+    around = ((m > 2 ? A[m - 3] : 0) + (m > 1 ? A[m - 2] : 0) + (m < 62 ? A[m + 2] : 0) + (m < 61 ? A[m + 3] : 0)) / ((m > 2) + (m > 1) + (m < 62) + (m < 61));
+    dst[m] = A[m] > 2.5 * around ? A[m] - around : 0;
+    out += dst[m];
+    m += 1;
+  );
+  all > 0 ? out / all : 0;
+);
+
+// How much newly sounds in each 10 ms, as shares of the whole, into dst.
+function part_starts(from, len, stereo, nf, H, N, sr, dst) local(j, i, w, x, b, k, e, sum, was, now, sm)
+(
+  was = dst + nf + 8; now = was + 4; sm = now + 4;
+  memset(was, 0, 4);
+  j = 0;
+  while (j < nf) (
+    i = 0;
+    while (i < N) (
+      w = 0.5 - 0.5 * cos(2 * $pi * i / N);
+      x = j * H + i - N / 2;
+      FFTA[2 * i] = x >= 0 && x < len ? w * (stereo ? 0.5 * (from[2 * x] + from[2 * x + 1]) : from[x]) : 0;
+      FFTA[2 * i + 1] = 0;
+      i += 1;
+    );
+    fft(FFTA, N); fft_permute(FFTA, N);
+    memset(now, 0, 4);
+    b = 1; k = 0;
+    while (k < 4) (
+      x = k == 3 ? N / 2 : (k == 0 ? 150 : k == 1 ? 800 : 4000) * N / sr;
+      while (b < x) ( now[k] += pw(FFTA, b); b += 1; );
+      k += 1;
+    );
+    // (a rise of under 3 dB is a ringing note's wobble, not a start)
+    e = 0; k = 0;
+    while (k < 4) ( now[k] = sqrt(sqrt(now[k])); e += now[k] > 1.19 * was[k] ? now[k] - was[k]; was[k] = now[k]; k += 1; );
+    sm[j] = e;
+    j += 1;
+  );
+  j = 0;
+  while (j < nf) (
+    e = 0; k = -2;
+    while (k <= 2) ( j + k >= 0 && j + k < nf ? e += sm[j + k] * (3 - abs(k)); k += 1; );
+    dst[j] = e;
+    j += 1;
+  );
+  // (shares after the smoothing: it runs off the start, where a loop's first hit is)
+  sum = 0; j = 0; while (j < nf) ( sum += dst[j]; j += 1; );
+  sum > 0 ? ( j = 0; while (j < nf) ( dst[j] /= sum; j += 1; ); );
+  sum;
+);
+
+function match_parts(sr) local(plen, N, H, nf, j, k, pos, OA, OB, DA, DB_, na, nb, dot, la, lb, sc, sw, share, shares, a, b, ta, tb, topa, topb, w, d, x, y)
+(
+  plen = min(olen, min(RENMAX / 2, floor(10 * sr)));
+  render_loop_st(REN, plen, sr, heard_offset, heard_bpm, ceil((plen - heard_offset) / (steps * 15 / heard_bpm * sr)));
+  // rhythm
+  heard_rhythm = -1;
+  hits_n > 1 ? (
+    H = floor(0.01 * sr); N = pow2_near(0.02 * sr); nf = min(1200, ceil(plen / H));
+    OA = TRACK; OB = TRACK + 4096;
+    part_starts(ORIG, plen, 0, nf, H, N, sr, OA);
+    part_starts(REN, plen, 1, nf, H, N, sr, OB);
+    a = 0; j = 0;
+    while (j < nf) ( a += min(OA[j], OB[j]); j += 1; );
+    // busy rhythms overlap a good deal wherever they are put: how far this
+    // is past what 16 other places, all round the loop, give on average
+    b = 0; k = 0;
+    while (k < 16) (
+      pos = floor((k + 0.5) * nf / 16);
+      j = 0; while (j < nf) ( b += min(OA[j], OB[(j + pos) % nf]) / 16; j += 1; );
+      k += 1;
+    );
+    heard_rhythm = b < 1 ? clamp((a - b) / (1 - b), 0, 1) : 0;
+  );
+  // the rest, in long frames
+  DA = TRACK + 8192; DB_ = DA + 72; na = DB_ + 72; nb = na + 128;
+  memset(DA, 0, 144);
+  N = min(32768, pow2_near(0.34 * sr));
+  sc = sw = shares = ta = 0;
+  pos = -N / 2;
+  while (pos < plen) (
+    part_frame(ORIG, plen, 0, pos, N, DA, sr);
+    share = part_notes(N, sr, na);
+    part_frame(REN, plen, 1, pos, N, DB_, sr);
+    part_notes(N, sr, nb);
+    dot = la = lb = 0; j = 0;
+    while (j < 64) (
+      a = na[j] + 0.2 * ((j > 0 ? na[j - 1] : 0) + (j < 63 ? na[j + 1] : 0));
+      b = nb[j] + 0.2 * ((j > 0 ? nb[j - 1] : 0) + (j < 63 ? nb[j + 1] : 0));
+      dot += a * b; la += a * a; lb += b * b;
+      j += 1;
+    );
+    la = sqrt(la); lb = sqrt(lb);
+    la > 0 && lb > 0 ? sc += 0.5 * (la + lb) * dot / (la * lb);
+    sw += 0.5 * (la + lb);
+    shares += share * la;
+    ta += la;
+    pos += N / 2;
+  );
+  // (a recording with hardly anything that stands out has no pitch to match)
+  heard_pitch = sw > 0 && ta > 0 && shares / ta > 0.2 ? min(1, sc / sw) : -1;
+  // tone
+  ta = tb = topa = topb = 0; k = 0;
+  while (k < 24) ( a = DA[k] + DA[24 + k]; b = DB_[k] + DB_[24 + k]; ta += a; tb += b; topa = max(topa, a); topb = max(topb, b); k += 1; );
+  heard_tone = 0; heard_stereo = -1;
+  ta > 0 && tb > 0 ? (
+    sw = d = 0; k = 0;
+    while (k < 24) (
+      a = 10 * log10((DA[k] + DA[24 + k]) / ta + 10^-9); b = 10 * log10((DB_[k] + DB_[24 + k]) / tb + 10^-9);
+      w = clamp((50 + max(a - 10 * log10(topa / ta), b - 10 * log10(topb / tb))) / 50, 0, 1);
+      d += w * min(1, abs(max(a, -60) - max(b, -60)) / 12);
+      sw += w;
+      k += 1;
+    );
+    heard_tone = 1 - d / sw;
+    // stereo: only a recording with a side has any
+    x = 0; k = 0; while (k < 24) ( x += DA[24 + k]; k += 1; );
+    x > 0.0005 * ta ? (
+      sw = d = 0; k = 0;
+      while (k < 24) (
+        a = DA[k] + DA[24 + k]; b = DB_[k] + DB_[24 + k];
+        a > 10^-5 * ta ? (
+          x = b > 0 ? abs(DA[48 + k] / a - DB_[48 + k] / b) : 1;
+          y = b > 0 ? 2 * abs(DA[24 + k] / a - DB_[24 + k] / b) : 1;
+          d += sqrt(a) * min(1, max(x, y));
+          sw += sqrt(a);
+        );
+        k += 1;
+      );
+      heard_stereo = sw > 0 ? 1 - d / sw : -1;
+    );
+  );
+);
+
 // --------------------------------------------------------------------------
 // 5. Each step's hits, by least squares: what newly sounds at a step (its
 // spectrum just after, less just before, band by band) is taken as the

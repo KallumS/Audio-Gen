@@ -804,7 +804,7 @@ function vary_sound(s, vseed) local(b, k, t, r)
 
 // --------------------------------------------------------------------------
 // The history: every step keeps all four sounds, the pattern and the
-// loop's settings, whole: sounds, steps, notes, the mixer, swing (2205 numbers).
+// loop's settings, whole: sounds, steps, notes, the mixer, swing, how well it matched what was heard (2210 numbers).
 
 function snap_save(dst)
 (
@@ -816,6 +816,7 @@ function snap_save(dst)
   memcpy(dst + 2080, LPAN, SNDN);
   memcpy(dst + 2096, LWID, SNDN);
   dst[2200] = steps; dst[2201] = loop_key; dst[2202] = loop_seed; dst[2203] = heard_bpm; dst[2204] = swing;
+  dst[2205] = heard_score; dst[2206] = heard_rhythm; dst[2207] = heard_pitch; dst[2208] = heard_tone; dst[2209] = heard_stereo;
 );
 
 function snap_load(src) local(s)
@@ -828,6 +829,7 @@ function snap_load(src) local(s)
   memcpy(LPAN, src + 2080, SNDN);
   memcpy(LWID, src + 2096, SNDN);
   steps = src[2200]; loop_key = src[2201]; loop_seed = src[2202]; heard_bpm = src[2203]; swing = src[2204];
+  heard_score = src[2205]; heard_rhythm = src[2206]; heard_pitch = src[2207]; heard_tone = src[2208]; heard_stereo = src[2209];
   s = 0; while (s < SNDN) ( snd_tidy(s); s += 1; );
   eq_changed = 1;
 );

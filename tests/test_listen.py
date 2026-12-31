@@ -323,11 +323,11 @@ C.ok(int(vm["olen"]) > 0, "The audio listened to stays in memory to compare (Pla
 # one sound heard as two
 
 
-def render_to_orig(bpm, bars=1, stereo=False):
+def render_to_orig(bpm, bars=1, stereo=False, sr=SR):
     vm["steps"] = 16 * bars
-    n = int(240 * bars / bpm * SR)
+    n = int(240 * bars / bpm * sr)
     if stereo:
-        call(fx, "render_loop_st", int(vm["REN"]), n, SR, 0, bpm, 2)
+        call(fx, "render_loop_st", int(vm["REN"]), n, sr, 0, bpm, 2)
         st = list(vm.mem[int(vm["REN"]):int(vm["REN"]) + 2 * n])
         L, R = st[0::2], st[1::2]
         put_orig(fx, [(a + b) / 2 for a, b in zip(L, R)])
@@ -335,7 +335,7 @@ def render_to_orig(bpm, bars=1, stereo=False):
         for i, (a, b) in enumerate(zip(L, R)):
             vm.mem[side + i] = (a - b) / 2
     else:
-        call(fx, "render_loop", int(vm["REN"]), n, SR, 0, bpm, 2, -1)
+        call(fx, "render_loop", int(vm["REN"]), n, sr, 0, bpm, 2, -1)
         put_orig(fx, list(vm.mem[int(vm["REN"]):int(vm["REN"]) + n]))
         side = int(vm["SIDE"])
         for i in range(n):
@@ -390,6 +390,88 @@ set_pattern(fx, 1, {i: 0.8 for i in range(16)})
 render_to_orig(110)
 call(fx, "listen", SR, 100)
 C.eq(vm["swing"], 0, "Straight sixteenths: no swing heard")
+
+# the match in parts: each says one thing, and only that. The loop against
+# itself, then with one thing changed
+PSR = 16000.0          # (a lower rate and a quick bar: this is a lot of sums)
+PARTS = ("heard_rhythm", "heard_pitch", "heard_tone", "heard_stereo")
+TONE = dict(f0=440, terms=[(1, 0.6, 0.002, 0.3), (2, 0.2, 0.002, 0.2)])
+
+
+def parts():
+    call(fx, "match_parts", PSR)
+    return [vm[k] for k in PARTS]
+
+
+def parts_loop():
+    clear_all()
+    vm["steps"] = 16
+    vm["swing"] = 0
+    for s, d in enumerate((KICK, SNARE, dict(HAT, nctr=5500), TONE)):
+        set_snd(fx, s, **d)
+    for s in range(3):
+        set_pattern(fx, s, PATS[s])
+    set_pattern(fx, 3, {0: 1, 6: 1, 10: 1}, notes={0: 0, 6: 3, 10: 7})
+    for k, p in enumerate((0, -0.4, 0.6, 0.5)):
+        vm.mem[int(vm["LPAN"]) + k] = p
+
+
+parts_loop()
+render_to_orig(240, stereo=True, sr=PSR)
+vm["heard_bpm"], vm["heard_offset"], vm["hits_n"] = 240, 0, 9
+same = parts()
+C.ok(min(same) >= 0.93, f"The loop against itself: rhythm, pitch, tone and stereo all 93% or more {[round(x, 2) for x in same]}")
+for s in range(4):
+    b = int(vm["PAT"]) + s * 32
+    vm.mem[b:b + 16] = type(vm.mem)("d", list(vm.mem[b + 13:b + 16]) + list(vm.mem[b:b + 13]))
+    b = int(vm["PITCH"]) + s * 32
+    vm.mem[b:b + 16] = type(vm.mem)("d", list(vm.mem[b + 13:b + 16]) + list(vm.mem[b:b + 13]))
+p = parts()
+C.ok(p[0] < 0.4, f"Every hit three steps late: the rhythm is wrong ({p[0]:.2f})")
+C.ok(p[2] > 0.9 and p[3] > 0.9, f"...the tone and stereo still right ({p[2]:.2f}, {p[3]:.2f})")
+parts_loop()
+for i in range(16):
+    vm.mem[int(vm["PITCH"]) + 96 + i] += 5
+p = parts()
+C.ok(p[1] < 0.5, f"The tune a fourth up: the pitch is wrong ({p[1]:.2f})")
+C.ok(p[0] > 0.85 and p[3] > 0.8, f"...the rhythm and stereo still right ({p[0]:.2f}, {p[3]:.2f})")
+parts_loop()
+for s in range(4):
+    vm.mem[int(vm["SND"]) + s * 64 + 59] = 500
+    vm.mem[int(vm["SND"]) + s * 64 + 60] = 0.707
+p = parts()
+C.ok(p[2] < 0.75, f"Every sound through a low-pass at 500 Hz: the tone is wrong ({p[2]:.2f})")
+C.ok(p[1] > 0.85, f"...the pitch still right ({p[1]:.2f})")
+parts_loop()
+for k in range(4):
+    vm.mem[int(vm["LPAN"]) + k] *= -1
+p = parts()
+C.ok(p[3] < 0.75, f"Left and right swapped: the stereo is wrong ({p[3]:.2f})")
+C.ok(all(abs(p[k] - same[k]) < 0.02 for k in range(3)), "...and nothing else changes")
+parts_loop()
+for k in range(4):
+    vm.mem[int(vm["LVOL"]) + k] = -12
+p = parts()
+C.ok(all(abs(p[k] - same[k]) < 0.02 for k in range(4)), "All of it 12 dB quieter: no part changes")
+for k in range(16):
+    vm.mem[int(vm["LPAN"]) + k] = 0
+    vm.mem[int(vm["LVOL"]) + k] = 0
+# two busy patterns overlap a good deal by chance alone
+clear_all()
+set_snd(fx, 0, **SNARE)
+set_pattern(fx, 0, {i: 1 for i in range(16) if i not in (1, 5, 6, 11)})
+render_to_orig(240, sr=PSR)
+vm["hits_n"] = 12
+C.ok(parts()[0] > 0.95, "A busy rhythm against itself: right")
+set_pattern(fx, 0, {i: 1 for i in range(16) if i not in (2, 8, 9, 14)})
+C.ok(parts()[0] < 0.5, f"...against another as busy: wrong, not half right ({vm['heard_rhythm']:.2f})")
+# nothing to compare, nothing said
+clear_all()
+set_snd(fx, 0, noise=0.6, nctr=5500, nwid=1.0, natt=0.0005, ndec=0.05)
+set_pattern(fx, 0, {0: 1})
+render_to_orig(240, sr=PSR)
+vm["hits_n"] = 1
+C.eq(parts()[:2] + parts()[3:], [-1, -1, -1], "One hiss in mono: no rhythm, no pitch, no stereo to score")
 
 # where each sound sits
 clear_all()

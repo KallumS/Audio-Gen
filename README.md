@@ -54,7 +54,9 @@ still get a drum, and close enough to rebuild one ([0003](docs/decisions/0003-a-
 ## Generate: a loop is a number
 
 **Generate** makes a loop from a number (shown: "Loop 2718, in F minor").
-The same number gives the same loop every time. Each of the sixteen lanes
+The same number gives the same loop every time: press **Loop Number…** (or N),
+type it and press Return, and a loop you liked is back (1.5). What you keep and
+what you choose in Makes count too. Each of the sixteen lanes
 has its place in the kit, as a drum machine's pads do:
 
 | Lane | | Lane | | Lane | |
@@ -129,7 +131,9 @@ over and over comes back as that bar).
 
 Then it renders its equations where the hits were and tells you how close
 they come: "Heard “loop.wav” as 3 sounds on 16 steps, at 118.0 BPM: their
-equations match the original 92%". **Play Original** plays what it heard,
+equations match the original 92%". The line under the buttons says where it is
+close and where it isn't (1.5): its **rhythm**, **pitch**, **tone** and
+**stereo**, each on its own. **Play Original** plays what it heard,
 to compare. The audio itself is not kept with the project - only the
 equations. If nothing in it can be heard as a sound, your loop stays as it was.
 
@@ -216,15 +220,15 @@ proved to bite.
 
 The tests run the real effect outside REAPER, in the EEL2 interpreter
 written for Audio Drawer: `tools/test.sh` (Python 3 with numpy and Pillow),
-796 checks.
+835 checks.
 
 ## Status
 
-Version 1.4.1. It has passed every test outside REAPER, and loads and plays
+Version 1.5. It has passed every test outside REAPER, and loads and plays
 in REAPER's own EEL2 as Kalibre runs it, but has not yet been run inside
 REAPER: if anything doesn't load or behave as described here,
 that is the first thing to fix. Projects saved with 1.0 open in it.
-Kalibre's themes and what a click changes fading came in 1.2 (22 December 2026), and its twenty themes in 1.4 (28 December). 1.4.1 (29 December) fixes MIDI timing, Insert's level, a loop lost to a silent file, sounds heard in a recording cutting each other off, and some coming back far too loud.
+Kalibre's themes and what a click changes fading came in 1.2 (22 December 2026), and its twenty themes in 1.4 (28 December). 1.4.1 (29 December) fixes MIDI timing, Insert's level, a loop lost to a silent file, sounds heard in a recording cutting each other off, and some coming back far too loud. 1.5 (31 December) makes a loop from a number you type, and scores what it hears in parts.
 
 ## Licence
 
