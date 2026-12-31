@@ -80,6 +80,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/a9dc2aa6cbb548a3307596ac261a5506dac8435d/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.5" author="kallums" time="2026-12-31T15:54:04Z">
+        <changelog><![CDATA[Go back to a loop you liked: press Loop Number (or N), type its number and press Return, and the same sounds, steps and notes are back. What you keep and what you choose in Makes still count. After listening, the line above the lanes says how close the rhythm, the pitch, the tone and the stereo each came, as well as the match as a whole. Fixes: a lane you had muted no longer leaves out a sound when you drop in a new recording, and Undo no longer leaves the match of the loop you undid on show.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
