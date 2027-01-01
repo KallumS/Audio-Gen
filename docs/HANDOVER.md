@@ -22,9 +22,10 @@ Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
 outside REAPER (911 checks), and loads, plays and listens in REAPER's own
 EEL2 as my DAW Kalibre runs it, but has **not been opened in REAPER itself
 yet** - if I report what happens when I load it, start there. Kalibre has
-1.4.1 since its 1.1.6. GitHub runs the tests on every pull request and every
-push to `main`. The latest chat is in `docs/Audio Gen backup 311226.odt`; the
-ones before are `081226` and `041226`.
+1.4.1 since its 1.1.6; 1.6 is copied into its folder, tested there, but not
+committed. GitHub runs the tests on every pull request and every
+push to `main`. The latest chat is in `docs/Audio Gen backup 010127.odt`; the
+ones before are `311226`, `081226` and `041226`.
 
 What I've said I want next, or what was left open (see CLAUDE.md's last
 section): two sounds always struck together, as a kick and a bass on the
