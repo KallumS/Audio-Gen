@@ -88,6 +88,14 @@
         <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_listen.jsfx-inc</source>
         <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/b50251a3353006b5fe850532486b4e3a335fcb07/effects/ag_ui.jsfx-inc</source>
       </version>
+      <version name="1.6" author="kallums" time="2027-01-01T01:20:19Z">
+        <changelog><![CDATA[Drop a full loop on the window and much more of it comes back. Once it has heard the first sounds, Audio Gen takes them out and listens again to what is left, so quiet sounds, held sounds and sounds under others are found too. On 96 test loops the match went from 66% to 80% on average, with rhythm, pitch, tone and stereo all closer on average; in some loops one of them comes out further off than before. Each sound is also placed left to right by what is its own, not by what lands with it. Listening takes longer: about 2 seconds for a loop, and about 10 for a recording of 85 seconds. Two sounds always struck together, like a kick and a bass on the same steps, still mostly come back as one.]]></changelog>
+        <source main="main" file="Audio Gen.jsfx">https://raw.githubusercontent.com/KallumS/Audio-Gen/faa184e736000cf7c4169e4f218df9c6aeb1f0d0/effects/Audio%20Gen.jsfx</source>
+        <source file="ag_eq.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/faa184e736000cf7c4169e4f218df9c6aeb1f0d0/effects/ag_eq.jsfx-inc</source>
+        <source file="ag_voice.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/faa184e736000cf7c4169e4f218df9c6aeb1f0d0/effects/ag_voice.jsfx-inc</source>
+        <source file="ag_listen.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/faa184e736000cf7c4169e4f218df9c6aeb1f0d0/effects/ag_listen.jsfx-inc</source>
+        <source file="ag_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Audio-Gen/faa184e736000cf7c4169e4f218df9c6aeb1f0d0/effects/ag_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
