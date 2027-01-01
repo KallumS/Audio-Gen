@@ -13,13 +13,13 @@ dropped on the window is turned into the equations that come closest. I'm
 a musician, not a programmer, so please explain everything in musical
 terms, with numbers you've measured.
 
-Where we are: **version 1.5** (1.1: each step's note, swing, a mixer per
+Where we are: **version 1.6** (1.1: each step's note, swing, a mixer per
 lane and stereo, FM and a filter in the equation, longer listening; 1.1.1:
 it loads in REAPER's EEL2 - 1.1 had a function calling itself; 1.2: Kalibre's themes, and fades; 1.4:
 twenty themes; 1.4.1: fixes from a review; 1.5: a loop from a typed number, the match
-in parts), published in `index.xml` on `main`. It follows the house style of my
+in parts; 1.6: full loops heard closer). It follows the house style of my
 Good Idea and Audio Drawer repos and Apple's HIG. It has passed every test
-outside REAPER (835 checks), and loads, plays and listens in REAPER's own
+outside REAPER (911 checks), and loads, plays and listens in REAPER's own
 EEL2 as my DAW Kalibre runs it, but has **not been opened in REAPER itself
 yet** - if I report what happens when I load it, start there. Kalibre has
 1.4.1 since its 1.1.6. GitHub runs the tests on every pull request and every
@@ -27,12 +27,11 @@ push to `main`. The latest chat is in `docs/Audio Gen backup 311226.odt`; the
 ones before are `081226` and `041226`.
 
 What I've said I want next, or what was left open (see CLAUDE.md's last
-section): a kick and a bass struck together on the same steps are heard as
-one sound; swung hats on every sixteenth match about 75%; some loops come back
+section): two sounds always struck together, as a kick and a bass on the
+same steps, mostly come back as one; swung hats on every sixteenth match about 75%; some loops come back
 more than 6 dB too quiet (21 of 160 made to test); a bell with a louder snare
-just after it is sometimes not heard. From the review, not started: better
-listening (the parts of the match, 0021, say where it falls short: pitch and
-rhythm in busy loops).
+just after it is sometimes not heard. The review's ideas are done; listening is
+still weakest at pitch (51%) and rhythm (65%) in full loops (0022).
 
 Before you change anything, please:
 

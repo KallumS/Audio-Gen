@@ -28,3 +28,4 @@ one that replaced it.
 | [0019](0019-heard-as-loud-as-it-was.md) | What is heard plays as loud as it was |
 | [0020](0020-a-loops-number-can-be-typed.md) | A loop's number can be typed in |
 | [0021](0021-the-match-in-parts.md) | The match in parts: rhythm, pitch, tone, stereo |
+| [0022](0022-what-the-first-sounds-dont-explain-is-heard-again.md) | What the first sounds don't explain is heard again |

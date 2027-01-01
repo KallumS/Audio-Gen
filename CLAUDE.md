@@ -122,7 +122,7 @@ harmonics; bells' fades by Instrument Creator's law `T60 = 1 / (1/t_max
 pitched kind's note is always from the loop's minor pentatonic
 (`key_note`).
 
-## Listening (0007, 0008)
+## Listening (0007, 0008, 0022)
 
 `listen(sr, fallback_bpm)` on `ORIG`:
 
@@ -137,7 +137,7 @@ pitched kind's note is always from the loop's minor pentatonic
    16 or 32 steps. `find_swing`: the median lateness of the hits between
    the eighths.
 3. `group_hits`: brightness of what is new at the hit, noisiness of its
-   spectrum; within 1.0 of a group's mean joins it.
+   spectrum; within 0.3 of a group's mean joins it.
 4. `fit_sound` on each group's clearest hit (`rep_hit`: least sounding
    before it, most room after, up to 0.5 s), **counting only what is new
    since the hit** (`PREP`, the power just before, spread a bin or two):
@@ -170,9 +170,16 @@ pitched kind's note is always from the loop's minor pentatonic
    moved by the note (4.5 semitones a band), and hit no harder than what is
    new where it is then loudest; no sound higher than the audio was while it
    played (0019).
-7. `hear_pan`: what is new at a sound's hits, left (`ORIG + SIDE`)
-   against right, bin by bin; its gain put back by the pan.
-8. The sounds heard fill the first lanes with their notes and pans;
+7. `listen_again` (0022), once round the loop (`leftn`): `left_over` takes
+   what the sounds play out of the audio, the loudest new step left is
+   fitted (`again_fit`, as 4.) and stays if `again_score` gains `AG_NEW`,
+   until three don't; each sound fitted again with the others out; those not
+   needed go; `again_touch` tries every hit softer, harder, gone or new.
+   Each sound's picture at each note is kept (`CT`, its loudness in `CR`).
+8. `hear_pan`: what is new at a sound's hits, left (`ORIG + SIDE`)
+   against right, each band counted by how much of it is this sound's; its
+   gain put back by the pan.
+9. The sounds heard fill the first lanes with their notes and pans;
    `fold_bars` makes a repeated second bar one bar; `guess_kind` names them.
 
 `match_score`: the loop rendered where the hits were, 24 bands a frame,
@@ -211,9 +218,10 @@ AUDIO_GEN_SAY=1 python3 tests/test_eq.py    # passing checks too
 
 | | |
 | --- | --- |
+| `test_eelc.py` (52) | The tests' two ways of running the scripts, closures (`eel.py`) and C made from them (`eelc.py`), agree to the last bit: every operator, Generate, a loop heard, the match, a pad. |
 | `test_eq.py` (126) | A loop is a number; keep; the kit's lanes, rests, choke; every kind as calculated (Bessel modes, bells, bars, tine, cowbell, missing harmonics, the decay law against Instrument Creator's formula); patterns; Euclid; Vary; the history; the closed form measured (height, pitch, e^(-t/D), rise, ratio, the fall, no aliasing); the noise's loudness and band edges; lengths; tidying; the equation's text. 1.1: FM against Bessel's J1(2)/J0(2), the index's fade, the filter's resonance and slope and sweep, FM and filters from Generate (never drums, their own stream), notes in the key, the history's notes, mixer and swing, stereo pan and width. |
 | `test_voice.py` (68) | Voices = closed form; pads; chosen sound at pitch; release, sustain, All Notes Off; MIDI and audio through; the loop's timing, tempo, velocity, stop; with the project; choke groups; mute; volume; capture; what a project keeps. 1.1: voices = closed form with FM and a sweeping filter, both sides; lane volume and pan; width; step notes; swing; the original in stereo; capture's side; a project's notes, mixer and swing; a 1.0 project opens. 1.4.1: each MIDI message at its own sample. |
-| `test_listen.py` (162) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 1.5: the match in parts, one thing changed at a time. 32 kHz, about four minutes. |
+| `test_listen.py` (186) | Pluck, kick, snare, hi-hat, pad recovered; silence; a gated sound; loops at 97, 120, 140 BPM (tempo, steps, which sound where, match); played by hand; one sound alone; a deep kick with a snare; a kick heard alone and under a hat; two bars. 1.1: a six-note bassline (one sound, every note), swing 33% and 50%, straight not swung, pans, 24 seconds, one sound heard two ways. 1.5: the match in parts, one thing changed at a time. 1.6: thirteen full loops from Generate (match, sounds heard, the search's own score against the loop afresh), a bell under a snare, the quick renderer against the real one, pans of sounds struck together. 32 kHz, about half a minute as C. |
 | `test_ui.py` (386) | Apple's HIG on every state and size; lanes, steps, mute, playhead; Generate, Keep, Makes, Vary; the equation's lines and sliders, Holds, one step a drag; Play, Stop, Insert; dropping audio, warnings, capture; menus, Cmd and Ctrl, steps, text size, keys, Tab, Return, Esc. 1.1: the notes row, its menu and wheel, Swing, the mixer (Centre, not edited), Add FM and Add Filter and their sliders, Remove, HIG on those states and small windows, stereo Insert with pan, mute and notes, a stereo file, a file too long. 1.4.1: audio nothing is heard in leaves the loop; Insert is what Play plays (Volume, chokes on one step); 32 Steps copies the notes. 1.5: a loop by its number, typed; a muted lane plays what is heard; the match goes and comes with Undo and Redo. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
@@ -280,6 +288,11 @@ push. Never edit a published `<version>`. Don't rename `Audio Gen.jsfx`.
   MIDI (`EVQ`); `voice_tick` plays it at its sample.
 - **Listening writes over the loop**: `do_listen` keeps it in `BEFORE` and
   puts it back when nothing is heard. Hits found don't mean a sound was.
+- **What a search believes must be checked against what plays** (0022): a
+  refused fit's loudness stayed on the sound's old picture (`CR`), and a loop
+  scored 79% played at 58%. Whatever `again_save` keeps, `again_back` puts back.
+- **Listening runs as C in the tests** (`tests/eelc.py`): only functions of
+  numbers, memory and the FFT; `AUDIO_GEN_PY=1` runs the closures.
 - **A filter's delay bends a fall**: a four-pole high-pass so close under
   a deep kick distorted its cycle lengths; it is used only when a lower
   sound rings.
@@ -289,9 +302,9 @@ first. 1.1.1 loads in REAPER's own EEL2 (ysfx, in Kalibre), plays its
 pads, follows the project's tempo, keeps a project and listens to a
 dropped loop there (Kalibre's tests); maxmem of 16 million is fine there.
 
-**Left open**: a kick and a bass struck together on the same steps are
-heard as one sound (brightness and noisiness don't tell them apart; their
-fall would). Swung hats on every sixteenth match about 75%: 90 ms is
+**Left open**: two sounds always struck together (a kick and a bass on the
+same steps) mostly come back as one: fitted together, they leave too little
+to hear again. In full loops pitch (51%) and rhythm (65%) are the weakest. Swung hats on every sixteenth match about 75%: 90 ms is
 little to read a hat's fade from. A sound with a louder one coming in under
 it can be misread as rising slowly. Listening doesn't fit FM or a filter
 (it writes what it hears as plain sines). Not yet opened in REAPER itself

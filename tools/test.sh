@@ -10,7 +10,7 @@ trap 'rm -rf "$out"' EXIT
 fail=0
 python3 tools/case_check.py || fail=1
 
-suites="test_eq test_voice test_listen test_ui test_look"
+suites="test_eelc test_eq test_voice test_listen test_ui test_look"
 for s in $suites; do
   # each suite's own exit code, not that of anything it is piped into
   ( python3 "tests/$s.py" > "$out/$s" 2>&1; echo $? > "$out/$s.code" ) &

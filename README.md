@@ -148,8 +148,14 @@ octave; three-sound loops at 97, 120 and 140 BPM come back at their tempo
 bassline with every note to the semitone; swing of a third and a half of a
 step within 3%; sounds panned 40% left and 60% right within 8%.
 
-What it can't yet do: a kick and a bass struck together on the same steps
-are heard as one sound.
+Full loops come back closer since 1.6: what the first sounds heard don't explain
+is listened to again. On 96 loops made by Generate (3, 6 and 16 lanes) the match
+is 80% on average, where 1.5 got 66%: rhythm 65% (58%), pitch 51% (40%), tone 75%
+(58%), stereo 67% (60%). It takes longer: about 2 seconds for a loop, 10 for 85
+seconds of audio.
+
+What it can't yet do: two sounds always struck together, such as a kick and a
+bass on the same steps, mostly come back as one.
 
 ## Playing it
 
@@ -220,15 +226,15 @@ proved to bite.
 
 The tests run the real effect outside REAPER, in the EEL2 interpreter
 written for Audio Drawer: `tools/test.sh` (Python 3 with numpy and Pillow),
-835 checks.
+911 checks.
 
 ## Status
 
-Version 1.5. It has passed every test outside REAPER, and loads and plays
+Version 1.6. It has passed every test outside REAPER, and loads and plays
 in REAPER's own EEL2 as Kalibre runs it, but has not yet been run inside
 REAPER: if anything doesn't load or behave as described here,
 that is the first thing to fix. Projects saved with 1.0 open in it.
-Kalibre's themes and what a click changes fading came in 1.2 (22 December 2026), and its twenty themes in 1.4 (28 December). 1.4.1 (29 December) fixes MIDI timing, Insert's level, a loop lost to a silent file, sounds heard in a recording cutting each other off, and some coming back far too loud. 1.5 (31 December) makes a loop from a number you type, and scores what it hears in parts.
+Kalibre's themes and what a click changes fading came in 1.2 (22 December 2026), and its twenty themes in 1.4 (28 December). 1.4.1 (29 December) fixes MIDI timing, Insert's level, a loop lost to a silent file, sounds heard in a recording cutting each other off, and some coming back far too loud. 1.5 (31 December) makes a loop from a number you type, and scores what it hears in parts. 1.6 (1 January 2027) hears more of the sounds in a full loop.
 
 ## Licence
 

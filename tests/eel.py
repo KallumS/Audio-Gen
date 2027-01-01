@@ -377,7 +377,7 @@ class VM:
 
     def __init__(self, maxmem=8 * 1024 * 1024):
         self.vars = {}           # name -> index into V
-        self.V = []
+        self.V = array("d", bytes(8 * 65536))   # (its place in memory never moves: eelc.py)
         self.mem = array("d", bytes(8 * maxmem))
         self.maxmem = maxmem
         self.strings = {}        # id -> str
@@ -387,6 +387,8 @@ class VM:
         self.funcs = {}          # name -> (params, slots, body)
         self.builtins = {}       # name -> (fn, refs)  refs: arg indices passed by reference
         self.calls = {}          # name -> count, for tests
+        self.source = {}         # name -> (params, scope, body as parsed), for eelc.py
+        self.native = []         # the functions running as C
         self.install_core()
 
     # -- variables
@@ -394,9 +396,10 @@ class VM:
         name = name.lower()
         i = self.vars.get(name)
         if i is None:
-            i = len(self.V)
+            i = len(self.vars)
+            if i >= len(self.V):
+                raise EelError("too many variables")
             self.vars[name] = i
-            self.V.append(0.0)
         return i
 
     def __getitem__(self, name):
@@ -837,6 +840,7 @@ class VM:
         # do_action calling itself in 1.1, with REAPER's own EEL2).
         entry[2] = self.compile(body, name, scope)
         self.funcs[name] = entry
+        self.source[name] = (params, scope, body)
 
     def call(self, node, c, scope):
         _, name, args, line = node
@@ -958,6 +962,8 @@ class JSFX:
         for sec, parts in self.sections.items():
             fs = [vm.run_src(src, f"{os.path.basename(f)}@{sec}") for src, f in parts]
             self.compiled[sec] = fs
+        from eelc import speed_up
+        speed_up(vm)
 
     # -- reading
     def _read(self, path, top):

@@ -533,4 +533,75 @@ set_snd(fx, 0, **SNARE)
 set_snd(fx, 1, **HAT)
 C.eq(call(fx, "same_sound", 0, 1, SR), 0, "A snare and a hat: two")
 
+# 1.6: full loops, as Generate makes them (sixteen lanes): what the first
+# sounds don't explain is listened to again. 1.5 heard 2.3 sounds in these and
+# matched them 65%, the worst 50%
+scores, heard, drift = [], [], []
+for seed in range(1, 14):     # (13: one with a fit refused after its picture was made)
+    clear_all()
+    vm["steps"] = 16
+    call(fx, "gen_loop", seed)
+    render_to_orig(120)
+    call(fx, "listen", SR, 100)
+    heard.append(sum(snd(fx, s)["used"] > 0 for s in range(16)))
+    # what it scored its tries with is the loop it ends with, worked out afresh
+    # (a refused fit's loudness, left on a sound's old picture, played it 12 dB
+    # too loud while the score said all was well)
+    thought = vm["again_last"]
+    call(fx, "again_setup", SR)
+    drift.append(abs(call(fx, "again_score", SR) - thought))
+    scores.append(call(fx, "match_score", SR))
+    C.near(vm["heard_bpm"], 120, 0.1, f"Generate's loop {seed}: its tempo")
+C.ok(sum(scores) / 13 >= 0.76, f"Thirteen full loops from Generate: matched 76% or more on average ({sum(scores) / 13:.3f})")
+C.ok(min(scores) >= 0.68, f"...none under 68% ({min(scores):.3f})")
+C.ok(max(drift) < 0.002, f"...each as close as listening thought it was (within {max(drift):.4f})")
+C.ok(sum(heard) / 13 >= 5, f"...five sounds or more heard on average ({sum(heard) / 13:.1f})")
+
+# a bell with a louder snare over it: the bell rings on, and isn't struck again
+clear_all()
+set_snd(fx, 0, f0=880, terms=[(1, 0.35, 0.001, 1.2), (2.756, 0.15, 0.001, 0.8)])
+set_snd(fx, 1, **SNARE)
+set_pattern(fx, 0, {0: 1})
+set_pattern(fx, 1, {1: 1, 8: 1})
+render_to_orig(120)
+call(fx, "listen", SR, 100)
+b = [s for s in range(16) if snd(fx, s)["used"] and abs(snd(fx, s)["f0"] - 880) < 9]
+n = [s for s in range(16) if snd(fx, s)["used"] and 180 < snd(fx, s)["f0"] < 230]
+C.ok(len(b) == 1 and steps_of(b[0], 0.01) == {0}, "A bell with a snare over it: struck once, as it was")
+C.ok(len(n) == 1 and steps_of(n[0], 0.01) == {1, 8}, "...and the snare twice")
+ms = call(fx, "match_score", SR)
+C.ok(ms >= 0.88, f"...matching 88% or more ({ms:.3f}; 1.5: 0.818)")
+
+# the quick rendering the second listening is scored with is the sound's own
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **BASS)
+for s, name in ((0, "a kick"), (1, "a bass")):
+    a, m = int(vm["REN"]), int(SR / 2)
+    for i in range(m):
+        vm.mem[a + i] = 0.0          # (it adds to what is there)
+    call(fx, "again_render", s, a, m, 1, SR)
+    quick = list(vm.mem[a:a + m])
+    set_pattern(fx, s, {0: 1})
+    call(fx, "render_loop", a, m, SR, 0, 30, 1, 1 - s)   # (the other left out)
+    full = list(vm.mem[a:a + m])
+    off = sum((x - y) ** 2 for x, y in zip(quick, full)) / sum(y * y for y in full)
+    C.ok(off < 0.01, f"Rendered quickly, {name} is itself within 20 dB ({10 * math.log10(off + 1e-20):.0f} dB)")
+
+# each sound placed by what is its own, though others land with it
+clear_all()
+set_snd(fx, 0, **KICK)
+set_snd(fx, 1, **HAT)
+set_pattern(fx, 0, {0: 1, 8: 1})
+set_pattern(fx, 1, {i: 1 for i in range(0, 16, 4)})
+for k, v in enumerate((-0.5, 0.7)):
+    vm.mem[int(vm["LPAN"]) + k] = v
+render_to_orig(120, stereo=True)
+for k in range(2):
+    vm.mem[int(vm["LPAN"]) + k] = 0
+call(fx, "listen", SR, 100)
+for what, want, mine in (("kick", -0.5, lambda d: d["f0"] < 80), ("hat", 0.7, lambda d: d["f0"] > 1000 or d["nctr"] > 6000)):
+    at = [vm.mem[int(vm["LPAN"]) + s] for s in range(16) if snd(fx, s)["used"] and mine(snd(fx, s))]
+    C.ok(at and abs(at[0] - want) < 0.1, f"A kick left and a hat right, struck together: the {what} at {want} {at}")
+
 C.done()
