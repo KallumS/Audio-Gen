@@ -60,7 +60,9 @@ if b.vm.native:
                 [(rnd.uniform(-50, 50), rnd.uniform(-9, 9)) for _ in range(20)]:
         call(a, "t_", x, y)
         call(b, "t_", x, y)
-        C.ok(a.vm.mem[900000 - 1:900024].tobytes() == b.vm.mem[900000 - 1:900024].tobytes(), f"Operators and maths at {x:g} and {y:g}")
+        # (no number is no number, whatever its sign: Linux's log(-1) has one, a Mac's hasn't)
+        va, vb = (["nan" if v != v else v.hex() for v in fx.vm.mem[900000 - 1:900024]] for fx in (a, b))
+        C.ok(va == vb, f"Operators and maths at {x:g} and {y:g}")
 
     for seed in (3, 77):
         both("gen_loop", seed)
